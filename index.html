@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#140d24">
+  <meta name="description" content="점프는 안녕! 한 손으로 달리는 초고속 지하돌 라이브 & 레스 액션. 킹블, UO, 오타 입덕, 동료 아이돌 합동 피버와 5챕터 성장 스토리!">
+  <meta property="og:title" content="츄시의 반짝 라이브 러시!">
+  <meta property="og:description" content="관객 3명 지하 라이브하우스에서 단독 만석 공연까지! 모바일에서 바로 즐기는 지하돌 라이브 액션.">
+  <meta property="og:type" content="website">
+  <title>츄시의 반짝 라이브 러시!</title>
+  <link rel="icon" href="./assets/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./styles.css">
+  <link rel="preload" href="./assets/chusi.png" as="image">
+  <script src="./audio.js" defer></script>
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <main class="game-shell" id="game-shell" data-screen="home">
+    <canvas id="stage-canvas" class="stage-canvas" aria-label="츄시의 반짝 라이브 러시 무대"></canvas>
+
+    <!-- Play HUD -->
+    <header class="hud" id="hud" hidden>
+      <div class="hud-row">
+        <div class="hud-left">
+          <span class="stage-pill" id="hud-stage">CH.1 홍대 지하 2층</span>
+          <div class="hearts-row" id="hud-hearts" aria-label="컨디션 하트">♥♥♥</div>
+        </div>
+        <div class="hud-right">
+          <div class="score-box">
+            <span class="score-label">SCORE</span>
+            <strong id="hud-score">0</strong>
+          </div>
+          <button class="icon-btn" id="hud-sound-btn" type="button" aria-label="소리 켜기/끄기">🔊</button>
+          <button class="icon-btn" id="hud-pause-btn" type="button" aria-label="일시정지">❚❚</button>
+        </div>
+      </div>
+      <div class="hud-subrow">
+        <div class="progress-track" aria-hidden="true"><div class="progress-fill" id="hud-progress"></div></div>
+        <span class="combo-pill" id="hud-combo" hidden>0 COMBO</span>
+      </div>
+      <div class="hud-meta-row">
+        <span class="meta-chip" id="hud-fans">관객 0명</span>
+        <span class="meta-chip" id="hud-cheki">📸 체키권 0</span>
+        <button class="news-pill" id="news-btn" type="button" hidden>새소식 <span id="news-count">0</span></button>
+      </div>
+    </header>
+
+    <!-- Play Bottom Dock -->
+    <section class="play-dock" id="play-dock" hidden aria-label="라이브 상태 및 버스트 조작">
+      <div class="dock-left">
+        <div class="kb-chip" id="hud-kb">🔦 Lv.1 싱글 킹블</div>
+        <div class="squad-chips" id="hud-squad"></div>
+      </div>
+      <button class="burst-btn" id="burst-btn" type="button" aria-label="피버 버스트 발동">
+        <span class="burst-ring" id="burst-ring"></span>
+        <span class="burst-inner">
+          <strong id="burst-label">FEVER</strong>
+          <small id="burst-pct">0%</small>
+        </span>
+      </button>
+    </section>
+
+    <div class="drag-hint" id="drag-hint" hidden>◀ 좌우로 드래그해서 레스 발사 &amp; 회피! ▶</div>
+
+    <!-- Home Screen -->
+    <section class="screen home-screen" id="home-screen" aria-label="메인 화면">
+      <div class="home-topbar">
+        <span class="brand-tag">✨ UNDERGROUND IDOL ACTION</span>
+        <div class="home-top-actions">
+          <button class="icon-btn" id="home-sound-btn" type="button" aria-label="소리 설정">🔊</button>
+          <button class="icon-btn" id="home-settings-btn" type="button" aria-label="설정">⚙</button>
+        </div>
+      </div>
+
+      <div class="home-title-block">
+        <h1><span>츄시의</span> 반짝 라이브 러시!</h1>
+        <p class="home-sub">점프는 안녕! 킹블·오타 입덕·동료 합동 피버로 만석 라이브까지!</p>
+        <button class="fortune-pill" id="home-fortune-btn" type="button">
+          <span class="fortune-dot" id="fortune-dot"></span>
+          <span id="home-fortune-text">오늘의 라이브 운세 불러오는 중…</span>
+        </button>
+      </div>
+
+      <div class="home-stage-showcase">
+        <div class="showcase-halo"></div>
+        <div class="showcase-members" id="home-members">
+          <img src="./assets/chusi.png" class="hero-idol lead" alt="츄시" draggable="false">
+        </div>
+        <div class="showcase-stats" id="home-stats">최고 관객 0명 · 해금 멤버 1 / 4</div>
+      </div>
+
+      <div class="home-dock">
+        <button class="btn btn-primary" id="story-play-btn" type="button">
+          <span class="btn-main" id="story-play-label">▶ 스토리 라이브 시작 · CH.1</span>
+          <span class="btn-sub" id="story-play-sub">홍대 지하 2층, 관객은 딱 세 명</span>
+        </button>
+
+        <button class="btn btn-tour" id="tour-play-btn" type="button">
+          <span class="btn-main" id="tour-play-label">✦ 무한 앙코르 투어</span>
+          <span class="btn-sub" id="tour-play-sub">매일 바뀌는 운세와 요일별 라이브</span>
+        </button>
+
+        <nav class="home-nav" aria-label="주요 메뉴">
+          <button class="nav-btn" id="nav-squad" type="button"><span>💛</span>편성</button>
+          <button class="nav-btn" id="nav-chapters" type="button"><span>🎬</span>챕터</button>
+          <button class="nav-btn" id="nav-album" type="button"><span>📸</span>도감</button>
+          <button class="nav-btn" id="nav-archive" type="button"><span>📰</span>모아보기</button>
+        </nav>
+      </div>
+    </section>
+
+    <!-- Story Cutscene Overlay -->
+    <section class="screen story-screen" id="story-screen" hidden aria-label="스토리 컷신">
+      <div class="story-top">
+        <span class="story-tag" id="story-chapter-tag">CH.1 대기실</span>
+        <button class="text-btn" id="story-skip-btn" type="button">건너뛰기 ⏭</button>
+      </div>
+      <div class="story-visual">
+        <div class="story-spotlight"></div>
+        <img id="story-portrait" class="story-portrait" src="./assets/chusi.png" alt="캐릭터" draggable="false">
+        <div id="story-avatar-fallback" class="story-avatar-fallback" hidden>🔦</div>
+      </div>
+      <div class="story-dialogue-box" id="story-dialogue-box">
+        <div class="story-speaker-row">
+          <span class="story-speaker" id="story-speaker">츄시</span>
+          <span class="story-progress" id="story-progress">1 / 4</span>
+        </div>
+        <p class="story-text" id="story-text">대사 준비 중…</p>
+        <div class="story-footer">
+          <span class="story-hint">화면을 터치해 계속</span>
+          <button class="btn-mini" id="story-next-btn" type="button">다음 ▸</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Cheki Bonus Time Overlay -->
+    <section class="screen cheki-screen" id="cheki-screen" hidden aria-label="체키회 보너스 타임">
+      <div class="cheki-header">
+        <span class="cheki-kicker">📸 SPECIAL BONUS TIME</span>
+        <h2>초고속 체키회!!</h2>
+        <div class="cheki-timer" id="cheki-timer">5.0s</div>
+      </div>
+      <button class="cheki-tap-zone" id="cheki-tap-btn" type="button">
+        <div class="polaroid-frame" id="polaroid-frame">
+          <div class="polaroid-photo">
+            <img src="./assets/chusi.png" id="cheki-photo-img" alt="체키 포즈" draggable="false">
+            <span class="cheki-flash" id="cheki-flash"></span>
+          </div>
+          <div class="polaroid-caption" id="cheki-pose-label">화면을 연타해서 체키 찰칵! 💛</div>
+        </div>
+        <div class="cheki-counter-row">
+          <span id="cheki-snaps-label">촬영 0장</span>
+          <strong id="cheki-bonus-label">+0 PT</strong>
+        </div>
+        <span class="cheki-cta">👆 빠르게 연타 / Space!</span>
+      </button>
+    </section>
+
+    <!-- Pause Overlay -->
+    <section class="screen pause-screen" id="pause-screen" hidden aria-label="일시정지">
+      <div class="card-panel">
+        <span class="panel-eyebrow">STAGE BREAK</span>
+        <h2>잠깐 숨 고르기</h2>
+        <p class="panel-desc" id="pause-desc">진행 상황은 자동으로 저장돼요.</p>
+        <div class="panel-actions">
+          <button class="btn btn-primary" id="pause-resume-btn" type="button">계속 라이브하기</button>
+          <button class="btn btn-secondary" id="pause-restart-btn" type="button">처음부터 다시 뛰기</button>
+          <button class="btn btn-quiet" id="pause-settings-btn" type="button">사운드 &amp; 설정</button>
+          <div class="panel-links">
+            <button class="text-btn" id="pause-home-btn" type="button">저장하고 메인</button>
+            <button class="text-btn" id="pause-finish-btn" type="button" hidden>투어 마무리</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Stage Result Overlay -->
+    <section class="screen result-screen" id="result-screen" hidden aria-label="라이브 결과">
+      <div class="card-panel result-panel">
+        <span class="panel-eyebrow" id="result-eyebrow">LIVE CLEAR!</span>
+        <h2 id="result-title">최고의 무대였어요!</h2>
+        <div class="result-hero-row">
+          <img src="./assets/chusi.png" id="result-img" class="result-idol" alt="츄시" draggable="false">
+        </div>
+        <div class="result-grid" id="result-grid"></div>
+        <div class="result-unlock" id="result-unlock" hidden></div>
+        <div class="panel-actions">
+          <button class="btn btn-primary" id="result-primary-btn" type="button">다음 챕터로!</button>
+          <button class="btn btn-secondary" id="result-secondary-btn" type="button">다시 도전</button>
+          <button class="text-btn" id="result-home-btn" type="button">메인 화면</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Modal Dialog (Squad, Chapters, Album, Archive, Settings) -->
+    <div class="modal-backdrop" id="modal-backdrop" hidden>
+      <section class="modal-panel" id="modal-panel" role="dialog" aria-modal="true" aria-labelledby="modal-title" tabindex="-1">
+        <header class="modal-header">
+          <div>
+            <span class="modal-eyebrow" id="modal-eyebrow">MALLANG☆STARS</span>
+            <h2 id="modal-title">메뉴</h2>
+          </div>
+          <button class="icon-btn" id="modal-close-btn" type="button" aria-label="닫기">✕</button>
+        </header>
+        <div class="modal-body" id="modal-body"></div>
+      </section>
+    </div>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  </main>
+</body>
+</html>
