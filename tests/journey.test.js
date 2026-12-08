@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { IDOL_IDS } from '../data.js';
 import { dailyFortune, makeTourRun, getTourWave, localDateKey } from '../journey.js';
 
 test('dailyFortune is deterministic per date and returns valid lucky idol color', () => {
@@ -7,7 +8,7 @@ test('dailyFortune is deterministic per date and returns valid lucky idol color'
   const b = dailyFortune('2026-12-02');
   assert.deepEqual(a, b);
   assert.equal(a.dateKey, '2026-12-02');
-  assert.ok(['chusi', 'luna', 'momo', 'rabi'].includes(a.luckyIdolId));
+  assert.ok(IDOL_IDS.includes(a.luckyIdolId));
   assert.ok(a.luck >= 65 && a.luck <= 99);
   assert.ok(a.weekdayTheme && a.weekdayTheme.name.length > 0);
 });

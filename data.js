@@ -3,6 +3,8 @@ export const IDOLS = Object.freeze({
     id: 'chusi',
     name: '츄시',
     en: 'CHUSI',
+    gen: 1,
+    origin: '1기 오리지널 리더',
     role: '리더 · 해피 에너자이저',
     colorName: '레몬 옐로',
     color: '#ffd83b',
@@ -10,16 +12,22 @@ export const IDOLS = Object.freeze({
     deep: '#d69700',
     sprite: './assets/chusi.png',
     unlockChapter: 0,
-    quote: '관객이 3명이어도 3만 명처럼! 오늘도 레스 폭격~!',
+    recruitType: 'leader',
+    recruitCost: 0,
+    unlockScore: 0,
+    quote: '관객이 3명이어도 3만 명처럼! 신체제로도 레스 폭격~!',
     skillName: '츄시 윙크 폭격',
-    skillDesc: '노랑 킹블 오타 보너스 ×1.5 · 기본 부채꼴 레스 연사',
+    skillDesc: '노랑 킹블 오타 보너스 ×1.5 · 부동의 센터 리더',
+    legacyDesc: '리더는 졸업·방출 없이 끝까지 팀을 지켜요!',
     callPhrase: '츄—시! 츄—시!',
-    profile: '홍대 지하 2층 소극장에서 시작해 만석 단독 라이브를 꿈꾸는 노력파 지하돌. 특기는 3초 아이컨택으로 팔짱 낀 지장 오타 입덕시키기.'
+    profile: '홍대 지하 2층 소극장에서 시작해 만석 단독 라이브와 신체제 개혁까지 이끄는 노력파 지하돌 리더.'
   },
   luna: {
     id: 'luna',
     name: '루나',
     en: 'LUNA',
+    gen: 1,
+    origin: '1기 오리지널',
     role: '메인보컬 · 쿨뷰티 현실주의자',
     colorName: '민트 스카이',
     color: '#4de1d6',
@@ -27,16 +35,22 @@ export const IDOLS = Object.freeze({
     deep: '#0e8e88',
     sprite: './assets/luna.png',
     unlockChapter: 2,
+    recruitType: 'story',
+    recruitCost: 1,
+    unlockScore: 0,
     quote: '음향 체크 끝났지? 자, 흔들리지 말고 노래하자.',
     skillName: '클리어 인이어 실드',
     skillDesc: '주기적 방어 실드 생성 + 주변 아이템·하트 자석 흡수',
+    legacyDesc: '졸업 응원: 영구 점수 +8% · 시작 실드 보조',
     callPhrase: '루—나! 맑은 목소리!',
-    profile: '빗속에서 전단지를 돌리던 츄시에게 반해 합류한 실력파 보컬. 차분해 보이지만 사실 무대 위에서 팬들 눈을 제일 꼼꼼히 맞춘다.'
+    profile: '빗속에서 전단지를 돌리던 츄시에게 반해 합류한 실력파 보컬. 팀의 중심을 잡아주는 든든한 언니.'
   },
   momo: {
     id: 'momo',
     name: '모모',
     en: 'MOMO',
+    gen: 1,
+    origin: '1기 오리지널',
     role: '댄스 에이스 · 츤데레 굿즈 장인',
     colorName: '사쿠라 핑크',
     color: '#ff6ba9',
@@ -44,16 +58,22 @@ export const IDOLS = Object.freeze({
     deep: '#c42b6c',
     sprite: './assets/momo.png',
     unlockChapter: 3,
+    recruitType: 'story',
+    recruitCost: 1,
+    unlockScore: 0,
     quote: '흥, 내가 옆에 없으면 무대가 심심하잖아? 따라와!',
     skillName: '트윈 스텝 연사',
-    skillDesc: '핑크 하트 추가 동시 발사 + 체키권 드롭률 대폭 상승',
+    skillDesc: '핑크 하트 2발 동시 발사 + 체키권 드롭률 대폭 상승',
+    legacyDesc: '졸업 응원: 영구 점수 +8% · 체키 보너스 응원',
     callPhrase: '모모짱! 최고야!',
-    profile: '대반(타이반) 라이브에서 츄시와 불꽃 튀는 텐션 대결 끝에 의기투합한 댄스 에이스. 체키 데코와 굿즈 디자인까지 직접 맡는다.'
+    profile: '대반(타이반) 라이브에서 츄시와 불꽃 튀는 텐션 대결 끝에 합류한 댄스 에이스. 체키 데코와 굿즈 디자인 담당.'
   },
   rabi: {
     id: 'rabi',
     name: '라비',
     en: 'RABI',
+    gen: 1,
+    origin: '1기 오리지널',
     role: '비주얼 · 4차원 오타 심리 마스터',
     colorName: '드림 라벤더',
     color: '#b685ff',
@@ -61,15 +81,193 @@ export const IDOLS = Object.freeze({
     deep: '#6e3bc4',
     sprite: './assets/rabi.png',
     unlockChapter: 4,
+    recruitType: 'story',
+    recruitCost: 1,
+    unlockScore: 0,
     quote: '저기 팔짱 낀 분… 지금 심장 뛰고 있는 거 다 보여요~',
     skillName: '컬러 싱크로 웨이브',
-    skillDesc: 'DD 오타 킹블을 노랑으로 동기화 + 지장 오타 입덕 속도 2배',
+    skillDesc: 'DD 오타 킹블을 노랑으로 동기화 + 지장 오타 입덕 2배',
+    legacyDesc: '졸업 응원: 영구 점수 +8% · 입덕 기운 전달',
     callPhrase: '라—비! 마법 걸어줘!',
-    profile: '객석의 킹블 물결만 보고도 오타의 마음속을 꿰뚫어 보는 4차원 멤버. 합류와 함께 4인 완전체 「말랑☆스타즈」가 탄생한다.'
+    profile: '객석의 킹블 물결만 보고도 오타의 마음을 꿰뚫는 4차원 멤버. 신체제에서도 신비로운 존재감을 뽐낸다.'
+  },
+  sora: {
+    id: 'sora',
+    name: '소라',
+    en: 'SORA',
+    gen: 2,
+    origin: '이적생 (구 네온☆블레이드)',
+    role: '이적 에이스 · 스트라이커 보컬',
+    colorName: '코발트 블루',
+    color: '#4f8dff',
+    accent: '#d4e4ff',
+    deep: '#1d4ed8',
+    sprite: './assets/sora.png',
+    unlockChapter: 0,
+    recruitType: 'transfer',
+    recruitCost: 2,
+    unlockScore: 10000,
+    quote: '네온☆블레이드에서 이적해 온 소라야. 최전열까지 꿰뚫어주지!',
+    skillName: '이적 에이스 피어싱 빔',
+    skillDesc: '오타 3명을 관통하는 블루 레스 발사 + 보스 대미지 +35%',
+    legacyDesc: '졸업 응원: 영구 점수 +8% · 관통 열정 전수',
+    callPhrase: '소—라! 에이스!',
+    profile: '라이벌 팀 「네온☆블레이드」 해산 후 전격 이적한 실력파 에이스. 직선 관통 레스로 보스전에서 압도적 화력을 낸다.'
+  },
+  coco: {
+    id: 'coco',
+    name: '코코',
+    en: 'COCO',
+    gen: 2,
+    origin: '2기 신멤버 (UO 장인 출신)',
+    role: '열정 2기생 · 피버 메이커',
+    colorName: '선셋 오렌지',
+    color: '#ff8a2b',
+    accent: '#ffe2c2',
+    deep: '#c25100',
+    sprite: './assets/coco.png',
+    unlockChapter: 0,
+    recruitType: 'scout',
+    recruitCost: 2,
+    unlockScore: 20000,
+    quote: '오타 시절부터 UO만 1000개 꺾었어! 이제 무대 위에서 터뜨릴래!!',
+    skillName: 'UO 스파크 차지',
+    skillDesc: '피버 충전 속도 +30% + 11초마다 주황빛 광역 스파크 폭발',
+    legacyDesc: '졸업 응원: 영구 점수 +8% · 피버 불씨 계승',
+    callPhrase: '코코짱! 불태워!',
+    profile: '츄시 첫 공연에서 UO를 꺾던 열혈 팬이 오디션을 뚫고 2기생으로 데뷔! 피버 회전율을 극한으로 끌어올린다.'
+  },
+  yuzu: {
+    id: 'yuzu',
+    name: '유즈',
+    en: 'YUZU',
+    gen: 2,
+    origin: '연구생 승격 멤버',
+    role: '초고속 랩·콜 · 텐션 부스터',
+    colorName: '네온 라임',
+    color: '#8be84b',
+    accent: '#e2ffbf',
+    deep: '#3f8f13',
+    sprite: './assets/yuzu.png',
+    unlockChapter: 0,
+    recruitType: 'scout',
+    recruitCost: 3,
+    unlockScore: 35000,
+    quote: '연구생에서 정식 승격! 타이가 파이어 속도 2배로 올려줄게~!',
+    skillName: '믹스 콜 오토 부스터',
+    skillDesc: '전체 편대 연사 속도 +22% + 믹스 콜 지속시간 +50%',
+    legacyDesc: '졸업 응원: 영구 점수 +8% · 템포 가속 응원',
+    callPhrase: '유—즈! 스피드업!',
+    profile: '지하 연습실에서 믹스 콜과 랩을 갈고닦아 신체제 정식 멤버로 승격한 막내. 팀 전체의 연사 템포를 끌어올린다.'
+  },
+  berry: {
+    id: 'berry',
+    name: '베리',
+    en: 'BERRY',
+    gen: 2,
+    origin: '이적생 (구 크림슨♥하츠)',
+    role: '록 아이돌 · 크리티컬 카리스마',
+    colorName: '크림슨 레드',
+    color: '#ff4769',
+    accent: '#ffd0da',
+    deep: '#b5173b',
+    sprite: './assets/berry.png',
+    unlockChapter: 0,
+    recruitType: 'transfer',
+    recruitCost: 3,
+    unlockScore: 55000,
+    quote: '크림슨♥하츠 출신 베리야. 콤보 끊길 걱정 마, 내가 잡아줄 테니까.',
+    skillName: '크림슨 크리티컬 레스',
+    skillDesc: '25% 확률 3배 크리티컬 하트 발사 + 피격 시 콤보 절반 보호',
+    legacyDesc: '졸업 응원: 영구 점수 +8% · 록 스피릿 계승',
+    callPhrase: '베—리! 레드스파크!',
+    profile: '락 콘셉트 지하돌에서 전격 이적한 카리스마 멤버. 강렬한 3배 크리티컬 하트와 콤보 방어로 고득점 런의 핵심이 된다.'
+  },
+  miyu: {
+    id: 'miyu',
+    name: '미유',
+    en: 'MIYU',
+    gen: 2,
+    origin: '신체제 앙코르 요정',
+    role: '치유계 비주얼 · 앙코르 힐러',
+    colorName: '펄 화이트',
+    color: '#d9e4ff',
+    accent: '#ffffff',
+    deep: '#6b7fc9',
+    sprite: './assets/miyu.png',
+    unlockChapter: 0,
+    recruitType: 'scout',
+    recruitCost: 4,
+    unlockScore: 80000,
+    quote: '오래 달려서 목이 아프시죠? 따뜻한 꿀물 힐링으로 끝까지 함께해요~',
+    skillName: '꿀물 앙코르 힐',
+    skillDesc: '18초마다 컨디션 하트 회복(최대 시 +450점) + 체키 보너스 +40%',
+    legacyDesc: '졸업 응원: 영구 점수 +8% · 앙코르 축복',
+    callPhrase: '미—유! 천사야!',
+    profile: '10만점대 장기 투어 오타들을 위해 영입된 힐링계 천사 멤버. 장기전 생존력과 체키 점수를 압도적으로 높여준다.'
   }
 });
 
-export const IDOL_IDS = Object.freeze(['chusi', 'luna', 'momo', 'rabi']);
+export const IDOL_IDS = Object.freeze(['chusi', 'luna', 'momo', 'rabi', 'sora', 'coco', 'yuzu', 'berry', 'miyu']);
+export const NEW_GEN_IDS = Object.freeze(['sora', 'coco', 'yuzu', 'berry', 'miyu']);
+
+export const MEMBER_STATUS_META = Object.freeze({
+  locked: { label: '스카우트 대기', color: '#64748b', icon: '🔒' },
+  active: { label: '현역 활동중', color: '#4de1d6', icon: '✨' },
+  hiatus: { label: '휴지 (충전중)', color: '#f59e0b', icon: '🌙' },
+  graduated: { label: '졸업 (레전드)', color: '#ffd83b', icon: '🎓' },
+  transferred: { label: '타 팀 이적중', color: '#60a5fa', icon: '✈️' },
+  released: { label: '방출 (계약종료)', color: '#f43f5e', icon: '📢' }
+});
+
+export const DECK_SYNERGIES = Object.freeze([
+  {
+    id: 'original_4',
+    name: '오리지널 1기 완전체',
+    desc: '루나 + 모모 + 라비 편성 · 유닛 피버 +1.5초 & 점수 ×1.25',
+    check: squad => ['luna', 'momo', 'rabi'].every(id => squad.includes(id)),
+    bonus: { scoreMult: 1.25, feverDurationAdd: 1.5 }
+  },
+  {
+    id: 'new_regime',
+    name: '신체제 올스타',
+    desc: '2기·이적 멤버 2인 이상 · 시작 킹블 Lv.2 & 관객 입덕 +30%',
+    check: squad => squad.filter(id => NEW_GEN_IDS.includes(id)).length >= 2,
+    bonus: { startKingbladeLv: 2, fanMult: 1.3 }
+  },
+  {
+    id: 'firepower',
+    name: '화력 폭격 덱',
+    desc: '모모·소라·베리 중 2인 이상 · 전체 레스 화력 +30%',
+    check: squad => ['momo', 'sora', 'berry'].filter(id => squad.includes(id)).length >= 2,
+    bonus: { powerMult: 1.3 }
+  },
+  {
+    id: 'fever_rush',
+    name: '무한 UO 피버 덱',
+    desc: '코코 + 유즈 편성 · 피버 충전 +35% & 믹스 콜 지속 2배',
+    check: squad => squad.includes('coco') && squad.includes('yuzu'),
+    bonus: { feverGainMult: 1.35, mixDurationMult: 1.5 }
+  },
+  {
+    id: 'healing_shield',
+    name: '철벽 힐링 덱',
+    desc: '루나 + 미유 편성 · 시작 실드 2개 & 점수 ×1.15',
+    check: squad => squad.includes('luna') && squad.includes('miyu'),
+    bonus: { startShield: 2, scoreMult: 1.15 }
+  },
+  {
+    id: 'transfer_aces',
+    name: '이적 에이스 듀오',
+    desc: '소라 + 베리 편성 · 보스 화력 극대화 & 점수 ×1.2',
+    check: squad => squad.includes('sora') && squad.includes('berry'),
+    bonus: { scoreMult: 1.2, bossDmgMult: 1.25 }
+  }
+]);
+
+export function evaluateSynergies(squad = ['chusi']) {
+  return DECK_SYNERGIES.filter(syn => syn.check(squad));
+}
 
 export const OTAKU_TYPES = Object.freeze({
   oshi: {
@@ -84,7 +282,7 @@ export const OTAKU_TYPES = Object.freeze({
     fansGain: 1,
     speed: 145,
     radius: 26,
-    lines: ['츄시야!!', '오늘 의상 미쳤다!', '눈 마주쳤어!!', '노랑이 최고야!'],
+    lines: ['츄시야!!', '오늘 의상 미쳤다!', '눈 마주쳤어!!', '신체제 최고야!'],
     desc: '노랑 킹블을 힘차게 흔드는 든든한 단오시. 레스 한 방이면 곧장 대환호하며 피버 게이지를 듬뿍 채워줍니다.'
   },
   jijang: {
@@ -99,7 +297,7 @@ export const OTAKU_TYPES = Object.freeze({
     fansGain: 3,
     speed: 118,
     radius: 29,
-    lines: ['…어? 잘하네?', '입덕 완료!!', '오늘부터 츄시오시!', '킹블 어디 뒀지?!'],
+    lines: ['…어? 잘하네?', '입덕 완료!!', '오늘부터 츄시오시!', '신멤버 누구야?!'],
     desc: '처음엔 팔짱 끼고 무표정으로 서 있지만, 레스를 3번 이상 집중 투하하면 눈이 하트로 변하며 노랑 킹블을 켜고 입덕합니다!'
   },
   dd: {
@@ -114,8 +312,8 @@ export const OTAKU_TYPES = Object.freeze({
     fansGain: 2,
     speed: 136,
     radius: 27,
-    lines: ['지금은 노랑!', '저격 레스 당했다!', '오시변 확정!!', '다 좋아도 오늘은 츄시!'],
-    desc: '킹블 색을 쉴 새 없이 바꾸는 다레데모 다이스키(DD) 오타. 츄시(노랑)나 합류 동료의 색일 때 레스를 맞추면 PERFECT 저격 보너스!'
+    lines: ['지금은 노랑!', '저격 레스 당했다!', '오시변 확정!!', '신체제 전원 오시!'],
+    desc: '킹블 색을 쉴 새 없이 바꾸는 다레데모 다이스키(DD) 오타. 현재 편성된 멤버 컬러일 때 레스를 맞추면 PERFECT 저격 보너스!'
   },
   mix: {
     id: 'mix',
@@ -130,7 +328,7 @@ export const OTAKU_TYPES = Object.freeze({
     speed: 132,
     radius: 28,
     lines: ['타이가! 파이어!', '사이바! 화이바!', '다이버! 바이바!', '쟈쟈!! 앙코르!!'],
-    desc: '목에 타올을 두르고 양손 킹블로 객석 콜을 이끄는 분위기 메이커. 만족시키면 4초간 콜 체인 연사력·스피드 업!'
+    desc: '목에 타올을 두르고 양손 킹블로 객석 콜을 이끄는 분위기 메이커. 만족시키면 콜 체인 연사력·스피드 업!'
   },
   uo_fan: {
     id: 'uo_fan',
@@ -160,7 +358,7 @@ export const OTAKU_TYPES = Object.freeze({
     speed: 80,
     radius: 44,
     lines: ['체키 10장 갈게요!!', '최전열 사수 완료!', '오늘 레전드 무대!!', '전원 입덕이다!!'],
-    desc: '거대한 응원 부채(우치와)를 들고 최전열에서 열광하는 보스급 오타! 좌우로 움직이며 집중 레스를 요구하고, 만족 시 황금 체키권을 쏟습니다.'
+    desc: '거대한 응원 부채(우치와)를 들고 최전열에서 열광하는 보스급 오타! 만족 시 황금 체키권과 스카우트 티켓을 쏟습니다.'
   }
 });
 
@@ -183,7 +381,7 @@ export const ITEM_TYPES = Object.freeze({
     color: '#ff7b00',
     accent: '#ffd8a8',
     sound: '빠직! 화르륵!',
-    desc: '꺾는 순간 3.5초간 주황빛 초고속 무적 돌진! 화면 내 장애물을 날려버리고 모든 지장 오타를 즉시 입덕시킵니다.'
+    desc: '꺾는 순간 3.8초간 주황빛 초고속 무적 돌진! 장애물을 날려버리고 모든 지장 오타를 즉시 입덕시킵니다.'
   },
   cheki: {
     id: 'cheki',
@@ -192,7 +390,7 @@ export const ITEM_TYPES = Object.freeze({
     color: '#ff74b8',
     accent: '#ffe0f0',
     sound: '찰칵! 위잉~',
-    desc: '스테이지 종료 후 체키회 보너스 배율을 올리고, 체키 앨범과 도감을 채우는 소중한 특전권입니다.'
+    desc: '체키회 보너스 배율을 올리고, 5장 모을 때마다 신규 멤버 영입용 스카우트 티켓 +1을 획득합니다!'
   },
   flyer: {
     id: 'flyer',
@@ -201,7 +399,7 @@ export const ITEM_TYPES = Object.freeze({
     color: '#4de1d6',
     accent: '#d4fffb',
     sound: '팔랑, 슈웅!',
-    desc: '5초간 강력한 자석 효과로 주변 아이템·체키권을 빨아들이고 객석 팬 점수를 증폭시킵니다.'
+    desc: '5.5초간 강력한 자석 효과로 주변 아이템·체키권을 빨아들이고 객석 점수를 증폭시킵니다.'
   },
   mic: {
     id: 'mic',
@@ -219,7 +417,7 @@ export const ITEM_TYPES = Object.freeze({
     color: '#ffbe4d',
     accent: '#fff1cc',
     sound: '꿀꺽, 포근',
-    desc: '목과 체력을 챙겨 잃어버린 컨디션 하트를 1칸 회복합니다. 이미 가득 차면 보너스 별을 줍니다.'
+    desc: '목과 체력을 챙겨 잃어버린 컨디션 하트를 1칸 회복합니다. 이미 가득 차면 보너스 점수를 줍니다.'
   }
 });
 
@@ -321,7 +519,7 @@ export const GOODS_COLLECTION = Object.freeze([
     name: '단독 만석 앙코르 단체 체키',
     tag: '스페셜 체키',
     color: '#ff9e2c',
-    desc: '객석을 가득 채운 오렌지빛 UO 바다를 등지고 4명이 함께 찍은 기적의 단체 체키!'
+    desc: '객석을 가득 채운 오렌지빛 UO 바다를 등지고 함께 찍은 기적의 단체 체키!'
   },
   {
     id: 'endless_star_acrylic',
@@ -329,6 +527,27 @@ export const GOODS_COLLECTION = Object.freeze([
     tag: '레어 굿즈',
     color: '#79c5ff',
     desc: '무한 앙코르 투어에서 웨이브 3을 돌파한 팬에게만 주어지는 한정판 아크릴 스탠드.'
+  },
+  {
+    id: 'new_regime_poster',
+    name: '신체제(新体制) 피로연 포스터',
+    tag: '신체제',
+    color: '#4f8dff',
+    desc: '새 멤버 영입·이적으로 「말랑☆스타즈 신체제」를 공식 발표한 기념 포스터!'
+  },
+  {
+    id: 'graduation_bouquet_cheki',
+    name: '눈물의 졸업 라이브 꽃다발 체키',
+    tag: '레전드 체키',
+    color: '#ffd83b',
+    desc: '박수 속에 전당 입성한 졸업 멤버의 마지막 앙코르 꽃다발 체키. 영원한 응원!'
+  },
+  {
+    id: 'legend_100k_crown',
+    name: '10만점 돌파 레전드 왕관 킹블',
+    tag: '명예 굿즈',
+    color: '#ff8a2b',
+    desc: '10만점의 벽을 넘어선 찐 오타 프로듀서에게 헌정되는 황금 왕관 킹블레이드!'
   }
 ]);
 
@@ -560,9 +779,9 @@ export const CHAPTERS = Object.freeze([
     ],
     postStory: [
       { speaker: 'otaku', name: '만석 객석 대합창', text: '앙—코르!! 앙—코르!! 말랑☆스타즈 최고야!!' },
-      { speaker: 'chusi', mood: 'happy', text: '진짜… 진짜로 해냈어요!! 노랑, 민트, 핑크, 보라, 그리고 오렌지빛까지 너무 예뻐요!!' },
-      { speaker: 'luna', mood: 'smile', text: '이제부터가 진짜 시작이야. 내일도, 모레도, 무한 앙코르 투어가 기다리고 있잖아.' },
-      { speaker: 'momo', mood: 'wink', text: '좋아! 매일 바뀌는 「무한 앙코르 투어」로 전국 방방곡곡 다 휩쓸어버리자!' }
+      { speaker: 'chusi', mood: 'happy', text: '진짜… 진짜로 해냈어요!! 그리고 소식 들었어요? 새로운 이적생과 2기생들이 오디션에 몰려왔대요!' },
+      { speaker: 'luna', mood: 'smile', text: '이제부터 「신체제(新体制)」 시대네. 영입·이적·졸업까지 우리만의 최강 덱을 만들어가자.' },
+      { speaker: 'momo', mood: 'wink', text: '좋아! 매일 바뀌는 「무한 앙코르 투어」와 신체제 덱으로 전국을 휩쓸어버리자!' }
     ]
   }
 ]);

@@ -141,7 +141,7 @@ export class StageRenderer {
     // Res bullets
     for (const b of s.bullets) this.drawBullet(ctx, b);
 
-    // Rabi color-sync wave visual
+    // Rabi color-sync, Coco orange spark & Miyu heal wave visuals
     if (s.rabiWaveFlash > 0) {
       const prog = 1 - s.rabiWaveFlash / 0.7;
       ctx.save();
@@ -149,6 +149,26 @@ export class StageRenderer {
       ctx.lineWidth = 6;
       ctx.beginPath();
       ctx.arc(s.playerX, PLAYER_Y, 40 + prog * 360, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+    if (s.cocoSparkFlash > 0) {
+      const prog = 1 - s.cocoSparkFlash / 0.65;
+      ctx.save();
+      ctx.strokeStyle = `rgba(255, 138, 43, ${(1 - prog) * 0.9})`;
+      ctx.lineWidth = 8;
+      ctx.beginPath();
+      ctx.arc(s.playerX, PLAYER_Y, 30 + prog * 340, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+    if (s.miyuHealFlash > 0) {
+      const prog = 1 - s.miyuHealFlash / 0.8;
+      ctx.save();
+      ctx.strokeStyle = `rgba(217, 228, 255, ${(1 - prog) * 0.85})`;
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.arc(s.playerX, PLAYER_Y, 34 + prog * 180, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
     }
@@ -479,8 +499,10 @@ export class StageRenderer {
     // DD color-match ring indicator!
     let stickColor = '#ffd83b';
     if (o.type === 'dd') {
-      stickColor = DD_COLORS[o.ddColorIndex];
-      const squadColors = s.squad.map(id => IDOLS[id].color);
+      const pool = o.ddPool || DD_COLORS;
+      stickColor = pool[o.ddColorIndex % pool.length];
+      const squadColors = s.squad.map(id => IDOLS[id]?.color);
+      if (s.tourGuestId && IDOLS[s.tourGuestId]) squadColors.push(IDOLS[s.tourGuestId].color);
       const matched = squadColors.includes(stickColor);
       ctx.strokeStyle = stickColor;
       ctx.lineWidth = matched ? 3.5 : 1.8;

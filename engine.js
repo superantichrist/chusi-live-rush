@@ -1,17 +1,19 @@
 import {
   IDOLS,
+  NEW_GEN_IDS,
   OTAKU_TYPES,
   ITEM_TYPES,
   HAZARD_TYPES,
   CHAPTERS,
-  CHEKI_POSES
+  CHEKI_POSES,
+  evaluateSynergies
 } from './data.js';
 import { getTourWave, dailyFortune } from './journey.js';
 
 export const STAGE_W = 420;
 export const STAGE_H = 760;
 export const PLAYER_Y = 612;
-const DD_COLORS = ['#ffd83b', '#4de1d6', '#ff6ba9', '#b685ff', '#ff526b'];
+const BASE_DD_COLORS = ['#ffd83b', '#4de1d6', '#ff6ba9', '#b685ff', '#4f8dff', '#ff8a2b', '#8be84b', '#ff4769', '#d9e4ff'];
 
 const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
 const dist2 = (ax, ay, bx, by) => {
@@ -65,13 +67,32 @@ export class LiveRushEngine {
       feverTimer: 0,
       mixTimer: 0,
       magnetTimer: 0,
+      // Member passive timers & visuals
       lunaShieldTimer: 0,
       rabiSyncTimer: 0,
       rabiWaveFlash: 0,
-      // Squad formation
+      cocoSparkTimer: 0,
+      cocoSparkFlash: 0,
+      miyuHealTimer: 0,
+      miyuHealFlash: 0,
+      // Squad formation & Regime bonuses
       squad: ['chusi'],
+      synergies: [],
+      regimeBonus: {
+        scoreMult: 1,
+        powerMult: 1,
+        bossDmgMult: 1,
+        feverGainMult: 1,
+        feverDurationAdd: 0,
+        mixDurationMult: 1,
+        fanMult: 1,
+        startKingbladeLv: 1,
+        startFever: 0,
+        startShield: 0
+      },
       pendingGuest: null,
       guestJoined: false,
+      tourGuestId: null,
       // Stats
       score: 0,
       fans: 0,
@@ -127,7 +148,41 @@ export class LiveRushEngine {
     }
   }
 
-  startStory(chapterIndex, squadIds = ['chusi'], fortune = dailyFortune()) {
+  applyRegimeAndSynergies(s, options = {}) {
+    const synergies = evaluateSynergies(s.squad);
+    s.synergies = synergies.map(x => x.id);
+    const b = {
+      scoreMult: Number(options.scoreMult) > 0 ? Number(options.scoreMult) : 1,
+      powerMult: 1,
+      bossDmgMult: 1,
+      feverGainMult: 1,
+      feverDurationAdd: 0,
+      mixDurationMult: 1,
+      fanMult: 1,
+      startKingbladeLv: 1,
+      startFever: Math.max(0, Math.min(100, Number(options.startFever) || 0)),
+      startShield: s.squad.includes('luna') ? 1 : 0
+    };
+
+    for (const syn of synergies) {
+      if (syn.bonus.scoreMult) b.scoreMult *= syn.bonus.scoreMult;
+      if (syn.bonus.powerMult) b.powerMult *= syn.bonus.powerMult;
+      if (syn.bonus.bossDmgMult) b.bossDmgMult *= syn.bonus.bossDmgMult;
+      if (syn.bonus.feverGainMult) b.feverGainMult *= syn.bonus.feverGainMult;
+      if (syn.bonus.feverDurationAdd) b.feverDurationAdd += syn.bonus.feverDurationAdd;
+      if (syn.bonus.mixDurationMult) b.mixDurationMult *= syn.bonus.mixDurationMult;
+      if (syn.bonus.fanMult) b.fanMult *= syn.bonus.fanMult;
+      if (syn.bonus.startKingbladeLv) b.startKingbladeLv = Math.max(b.startKingbladeLv, syn.bonus.startKingbladeLv);
+      if (syn.bonus.startShield) b.startShield = Math.max(b.startShield, syn.bonus.startShield);
+    }
+
+    s.regimeBonus = b;
+    s.kingbladeLv = Math.max(s.kingbladeLv, b.startKingbladeLv);
+    s.fever = Math.max(s.fever, b.startFever);
+    s.shield = Math.max(s.shield, b.startShield);
+  }
+
+  startStory(chapterIndex, squadIds = ['chusi'], fortune = dailyFortune(), options = {}) {
     const idx = clamp(Math.floor(Number(chapterIndex) || 0), 0, CHAPTERS.length - 1);
     const chapter = CHAPTERS[idx];
     const s = this.createEmptyState();
@@ -136,7 +191,6 @@ export class LiveRushEngine {
     s.chapterIndex = idx;
     s.fortune = fortune || dailyFortune();
     s.stageConfig = chapter;
-    // Start with Chusi + unlocked selected squad (except the guest idol who joins dramatically mid-stage!)
     const initialSquad = ['chusi'];
     for (const id of squadIds) {
       if (id !== 'chusi' && IDOLS[id] && id !== chapter.guestIdol && !initialSquad.includes(id)) {
@@ -145,13 +199,14 @@ export class LiveRushEngine {
     }
     s.squad = initialSquad.slice(0, 4);
     s.pendingGuest = chapter.guestIdol && !s.squad.includes(chapter.guestIdol) ? chapter.guestIdol : null;
-    if (s.squad.includes('luna')) s.shield = 1;
+    this.applyRegimeAndSynergies(s, options);
     this.state = s;
-    this.showBanner(`CH.${chapter.number} ${chapter.title}`, chapter.venue, chapter.theme.accent, 2.5);
+    const synLine = s.synergies.length ? ` · 시너지 ${s.synergies.length}종 ON` : '';
+    this.showBanner(`CH.${chapter.number} ${chapter.title}`, `${chapter.venue}${synLine}`, chapter.theme.accent, 2.5);
     this.emit({ type: 'start', kind: 'story', chapterIndex: idx, stage: chapter });
   }
 
-  startTour(tourRun, squadIds = ['chusi'], resumeSnapshot = null) {
+  startTour(tourRun, squadIds = ['chusi'], resumeSnapshot = null, options = {}) {
     const s = this.createEmptyState();
     s.mode = 'play';
     s.kind = 'tour';
@@ -173,9 +228,10 @@ export class LiveRushEngine {
       s.maxCombo = Math.max(0, Math.floor(resumeSnapshot.maxCombo || 0));
     }
     s.stageConfig = getTourWave(s.waveIndex, s.tourRun);
-    if (s.squad.includes('luna')) s.shield = 1;
+    this.applyRegimeAndSynergies(s, options);
     this.state = s;
-    this.showBanner(s.stageConfig.title, `${s.fortune.weekdayTheme.name} · ${s.fortune.weekdayTheme.bonusText}`, s.stageConfig.theme.accent, 2.8);
+    const regimeTag = options.regimeNumber ? `제${options.regimeNumber}체제 · ` : '';
+    this.showBanner(s.stageConfig.title, `${regimeTag}${s.fortune.weekdayTheme.name}`, s.stageConfig.theme.accent, 2.8);
     this.emit({ type: 'start', kind: 'tour', waveIndex: s.waveIndex, stage: s.stageConfig });
   }
 
@@ -248,29 +304,45 @@ export class LiveRushEngine {
 
   getFormationPositions() {
     const s = this.state;
-    const n = s.squad.length;
+    const active = [...s.squad];
+    if (s.tourGuestId && !active.includes(s.tourGuestId)) active.push(s.tourGuestId);
+    const n = active.length;
     const cx = s.playerX;
     const cy = PLAYER_Y;
-    if (n === 1) return [{ id: s.squad[0], x: cx, y: cy, lead: true }];
+    if (n === 1) return [{ id: active[0], x: cx, y: cy, lead: true }];
     if (n === 2) {
       return [
-        { id: s.squad[0], x: clamp(cx - 24, 34, STAGE_W - 34), y: cy, lead: true },
-        { id: s.squad[1], x: clamp(cx + 28, 34, STAGE_W - 34), y: cy + 10, lead: false }
+        { id: active[0], x: clamp(cx - 24, 34, STAGE_W - 34), y: cy, lead: true },
+        { id: active[1], x: clamp(cx + 28, 34, STAGE_W - 34), y: cy + 10, lead: false }
       ];
     }
     if (n === 3) {
       return [
-        { id: s.squad[1], x: clamp(cx - 46, 28, STAGE_W - 28), y: cy + 16, lead: false },
-        { id: s.squad[0], x: cx, y: cy - 4, lead: true },
-        { id: s.squad[2], x: clamp(cx + 46, 28, STAGE_W - 28), y: cy + 16, lead: false }
+        { id: active[1], x: clamp(cx - 46, 28, STAGE_W - 28), y: cy + 16, lead: false },
+        { id: active[0], x: cx, y: cy - 4, lead: true },
+        { id: active[2], x: clamp(cx + 46, 28, STAGE_W - 28), y: cy + 16, lead: false }
       ];
     }
+    if (n === 4) {
+      return [
+        { id: active[1], x: clamp(cx - 56, 26, STAGE_W - 26), y: cy + 20, lead: false },
+        { id: active[0], x: cx, y: cy - 8, lead: true },
+        { id: active[2], x: clamp(cx + 56, 26, STAGE_W - 26), y: cy + 20, lead: false },
+        { id: active[3], x: cx, y: cy + 36, lead: false }
+      ];
+    }
+    // 5-idol Special Encore Guest Formation!
     return [
-      { id: s.squad[1], x: clamp(cx - 56, 26, STAGE_W - 26), y: cy + 20, lead: false },
-      { id: s.squad[0], x: cx, y: cy - 8, lead: true },
-      { id: s.squad[2], x: clamp(cx + 56, 26, STAGE_W - 26), y: cy + 20, lead: false },
-      { id: s.squad[3], x: cx, y: cy + 36, lead: false }
+      { id: active[1], x: clamp(cx - 60, 24, STAGE_W - 24), y: cy + 18, lead: false },
+      { id: active[0], x: cx, y: cy - 10, lead: true },
+      { id: active[2], x: clamp(cx + 60, 24, STAGE_W - 24), y: cy + 18, lead: false },
+      { id: active[3], x: clamp(cx - 28, 28, STAGE_W - 28), y: cy + 38, lead: false },
+      { id: active[4], x: clamp(cx + 28, 28, STAGE_W - 28), y: cy + 38, lead: false }
     ];
+  }
+
+  hasMember(id) {
+    return this.state.squad.includes(id) || this.state.tourGuestId === id;
   }
 
   isBurstReady() {
@@ -282,6 +354,8 @@ export class LiveRushEngine {
     if (s.mode !== 'play') return false;
     if (!fromUO && s.fever < 100) return false;
 
+    const totalCount = s.squad.length + (s.tourGuestId && !s.squad.includes(s.tourGuestId) ? 1 : 0);
+
     if (fromUO) {
       s.uoTimer = Math.max(s.uoTimer, 3.8);
       s.uoCount++;
@@ -289,22 +363,21 @@ export class LiveRushEngine {
       this.emit({ type: 'uo_burst' });
     } else {
       s.fever = 0;
-      const isUnit = s.squad.length >= 2;
-      s.feverTimer = isUnit ? 4.8 : 4.0;
+      const isUnit = totalCount >= 2;
+      s.feverTimer = (isUnit ? 4.8 : 4.0) + (s.regimeBonus.feverDurationAdd || 0);
       const label = isUnit
-        ? `유닛곡 센터 피버! (${s.squad.length}인 합체)`
+        ? `유닛곡 센터 피버! (${totalCount}인 합체)`
         : '츄시 레몬 피버 타임!!';
       const sub = isUnit
-        ? `점수 ×${s.squad.length >= 4 ? 3 : 2} · 전 객석 하트 웨이브!`
+        ? `점수 ×${totalCount >= 4 ? 3 : 2} · 전 객석 하트 웨이브!`
         : '점수 ×2 · 초고속 레스 난사!';
       this.showBanner(label, sub, isUnit ? '#ff6ba9' : '#ffd83b', 2.4);
-      this.emit({ type: 'fever', unit: isUnit, count: s.squad.length });
+      this.emit({ type: 'fever', unit: isUnit, count: totalCount });
     }
 
     s.shakeTimer = 0.35;
     s.shakePower = 7;
 
-    // Instantly convert regular jijang otaku and clear current hazards!
     for (const o of s.otakus) {
       if (!o.converted && o.type === 'jijang') {
         o.hp = 0;
@@ -317,7 +390,7 @@ export class LiveRushEngine {
     for (const h of s.hazards) {
       if (!h.destroyed) {
         h.destroyed = true;
-        s.score += 120;
+        s.score += Math.round(120 * s.regimeBonus.scoreMult);
         this.addPopup(h.x, h.y, '돌파 +120!', '#ffd83b', 14);
       }
     }
@@ -330,7 +403,8 @@ export class LiveRushEngine {
     s.chekiSnaps++;
     s.chekiPoseIndex = (s.chekiPoseIndex + 1) % CHEKI_POSES.length;
     const pose = CHEKI_POSES[s.chekiPoseIndex];
-    const mult = 1 + Math.min(2.5, s.chekiCount * 0.18);
+    const miyuBonus = this.hasMember('miyu') ? 1.4 : 1;
+    const mult = (1 + Math.min(2.5, s.chekiCount * 0.18)) * miyuBonus * s.regimeBonus.scoreMult;
     const pts = Math.round(pose.bonus * mult);
     s.chekiBonusScore += pts;
     s.score += pts;
@@ -381,9 +455,11 @@ export class LiveRushEngine {
     if (s.bossBannerTimer > 0) s.bossBannerTimer = Math.max(0, s.bossBannerTimer - clampedDt);
     if (s.shakeTimer > 0) s.shakeTimer = Math.max(0, s.shakeTimer - clampedDt);
     if (s.rabiWaveFlash > 0) s.rabiWaveFlash = Math.max(0, s.rabiWaveFlash - clampedDt);
+    if (s.cocoSparkFlash > 0) s.cocoSparkFlash = Math.max(0, s.cocoSparkFlash - clampedDt);
+    if (s.miyuHealFlash > 0) s.miyuHealFlash = Math.max(0, s.miyuHealFlash - clampedDt);
 
     // Passive skills from squad members
-    if (s.squad.includes('luna') && s.shield < 1) {
+    if (this.hasMember('luna') && s.shield < 1) {
       s.lunaShieldTimer += clampedDt;
       if (s.lunaShieldTimer >= 13) {
         s.lunaShieldTimer = 0;
@@ -393,7 +469,7 @@ export class LiveRushEngine {
       }
     }
 
-    if (s.squad.includes('rabi')) {
+    if (this.hasMember('rabi')) {
       s.rabiSyncTimer += clampedDt;
       if (s.rabiSyncTimer >= 5.5) {
         s.rabiSyncTimer = 0;
@@ -401,7 +477,7 @@ export class LiveRushEngine {
         let affected = 0;
         for (const o of s.otakus) {
           if (!o.converted && o.type === 'dd') {
-            o.ddColorIndex = 0; // Sync to Chusi Yellow!
+            o.ddColorIndex = 0;
             o.ddTimer = -2.2;
             affected++;
           }
@@ -412,18 +488,60 @@ export class LiveRushEngine {
       }
     }
 
+    // Coco passive: 11s Orange Spark Wave!
+    if (this.hasMember('coco')) {
+      s.cocoSparkTimer += clampedDt;
+      if (s.cocoSparkTimer >= 11) {
+        s.cocoSparkTimer = 0;
+        s.cocoSparkFlash = 0.65;
+        let zapped = 0;
+        for (const o of s.otakus) {
+          if (!o.converted && o.y >= 92 && o.y <= STAGE_H - 40) {
+            o.hp -= 2;
+            o.hitFlash = 0.16;
+            zapped++;
+            if (o.hp <= 0) this.satisfyOtaku(o, false, false);
+          }
+        }
+        if (zapped > 0) {
+          this.addPopup(s.playerX, PLAYER_Y - 52, '코코 UO 스파크!! 🔥', '#ff8a2b', 16);
+          this.emit({ type: 'mix_call' });
+        }
+      }
+    }
+
+    // Miyu passive: 18s Encore Heal / Bonus Blessing!
+    if (this.hasMember('miyu')) {
+      s.miyuHealTimer += clampedDt;
+      if (s.miyuHealTimer >= 18) {
+        s.miyuHealTimer = 0;
+        s.miyuHealFlash = 0.8;
+        if (s.hp < s.maxHp) {
+          s.hp++;
+          this.addPopup(s.playerX, PLAYER_Y - 52, '미유 앙코르 힐 ♥', '#d9e4ff', 16);
+        } else {
+          const pts = Math.round(450 * s.regimeBonus.scoreMult);
+          s.score += pts;
+          this.addPopup(s.playerX, PLAYER_Y - 52, `미유 축복 +${pts}! ✨`, '#d9e4ff', 15);
+        }
+        this.emit({ type: 'shield' });
+      }
+    }
+
     // Story mid-stage guest idol dramatic arrival!
     if (s.pendingGuest && !s.guestJoined && s.stageTime >= s.stageConfig.duration * 0.28) {
       s.guestJoined = true;
       const idol = IDOLS[s.pendingGuest];
-      s.squad.push(idol.id);
+      if (!s.squad.includes(idol.id) && s.squad.length < 4) {
+        s.squad.push(idol.id);
+      }
       if (idol.id === 'luna') s.shield = Math.max(1, s.shield);
       this.showBanner(`${idol.name} 무대 합류!!`, `${idol.skillName} 발동!`, idol.color, 2.4);
       this.addPopup(s.playerX, PLAYER_Y - 64, `${idol.name} JOIN!`, idol.color, 18);
       this.emit({ type: 'idol_join', idolId: idol.id });
     }
 
-    // Horizontal movement (smooth & snappy)
+    // Horizontal movement
     const keySpeed = 430;
     if (s.moveLeft) s.targetX = clamp(s.targetX - keySpeed * clampedDt, 38, STAGE_W - 38);
     if (s.moveRight) s.targetX = clamp(s.targetX + keySpeed * clampedDt, 38, STAGE_W - 38);
@@ -432,30 +550,29 @@ export class LiveRushEngine {
     s.playerX += (s.targetX - s.playerX) * follow;
     s.playerVx = (s.playerX - prevX) / Math.max(0.001, clampedDt);
 
-    // Dynamic scroll speed (feels fast and escalates with combo + buffs!)
     const comboBoost = Math.min(0.42, s.combo * 0.012);
     const burstBoost = s.uoTimer > 0 ? 0.62 : s.feverTimer > 0 ? 0.38 : 0;
     const mixBoost = s.mixTimer > 0 ? 0.25 : 0;
     const speedMult = (s.stageConfig.baseSpeed || 1) + comboBoost + burstBoost + mixBoost;
     s.scrollY += 235 * speedMult * clampedDt;
 
-    // Auto-fire Res (hearts / wink beams)
+    // Auto-fire Res (boosted by Yuzu's speed passive!)
     const baseFire = s.kingbladeLv >= 4 ? 0.16 : s.kingbladeLv === 3 ? 0.19 : 0.22;
-    const fireSpeedMult = (s.uoTimer > 0 || s.feverTimer > 0 ? 1.55 : 1) * (s.mixTimer > 0 ? 1.32 : 1);
+    const yuzuBoost = this.hasMember('yuzu') ? 1.22 : 1;
+    const fireSpeedMult = (s.uoTimer > 0 || s.feverTimer > 0 ? 1.55 : 1) * (s.mixTimer > 0 ? 1.32 : 1) * yuzuBoost;
     s.fireTimer -= clampedDt * fireSpeedMult;
     if (s.fireTimer <= 0) {
       s.fireTimer = baseFire;
       this.fireRes();
     }
 
-    // Spawners (pause regular wave spawns once story boss is defeated)
+    // Spawners
     const cfg = s.stageConfig;
     const bossReady = !s.bossActive && !s.bossDefeated && s.stageTime >= cfg.duration;
     if (bossReady) {
       if (cfg.boss) {
         this.spawnBossWave(cfg.boss);
       } else {
-        // Tour non-boss wave completes smoothly into next wave!
         this.advanceTourWave();
         return;
       }
@@ -488,7 +605,6 @@ export class LiveRushEngine {
     this.updateHazards(clampedDt, speedMult);
     this.updatePopups(clampedDt);
 
-    // Check boss clear condition
     if (s.bossActive) {
       const activeBosses = s.otakus.filter(o => o.isBoss && !o.converted);
       s.bossHp = activeBosses.reduce((sum, b) => sum + Math.max(0, b.hp), 0);
@@ -504,8 +620,8 @@ export class LiveRushEngine {
     const s = this.state;
     const isBurst = s.uoTimer > 0 || s.feverTimer > 0;
     const mainColor = s.uoTimer > 0 ? '#ff8c1a' : s.kingbladeLv >= 4 ? '#ffeb55' : '#ffd83b';
-    const power = (s.uoTimer > 0 || s.feverTimer > 0 ? 1.6 : 1) * (s.kingbladeLv >= 4 ? 1.25 : 1);
-    const spawnBullet = (x, y, vx, vy, color, idolId, big = false) => {
+    const power = (s.uoTimer > 0 || s.feverTimer > 0 ? 1.6 : 1) * (s.kingbladeLv >= 4 ? 1.25 : 1) * s.regimeBonus.powerMult;
+    const spawnBullet = (x, y, vx, vy, color, idolId, opts = {}) => {
       s.bullets.push({
         id: this.nextId++,
         x,
@@ -514,40 +630,57 @@ export class LiveRushEngine {
         vy,
         color,
         idolId,
-        power,
-        radius: big ? 11 : 8,
+        power: opts.power || power,
+        radius: opts.big ? 11 : 8,
+        pierce: opts.pierce || 0,
+        hitIds: opts.pierce ? new Set() : null,
+        crit: Boolean(opts.crit),
         alive: true
       });
     };
 
     const y = PLAYER_Y - 30;
     if (s.kingbladeLv === 1) {
-      spawnBullet(s.playerX, y, 0, -680, mainColor, 'chusi', isBurst);
+      spawnBullet(s.playerX, y, 0, -680, mainColor, 'chusi', { big: isBurst });
     } else if (s.kingbladeLv === 2) {
-      spawnBullet(s.playerX - 13, y, -16, -700, mainColor, 'chusi', isBurst);
-      spawnBullet(s.playerX + 13, y, 16, -700, mainColor, 'chusi', isBurst);
+      spawnBullet(s.playerX - 13, y, -16, -700, mainColor, 'chusi', { big: isBurst });
+      spawnBullet(s.playerX + 13, y, 16, -700, mainColor, 'chusi', { big: isBurst });
     } else if (s.kingbladeLv === 3) {
-      spawnBullet(s.playerX, y - 4, 0, -720, mainColor, 'chusi', true);
-      spawnBullet(s.playerX - 16, y, -110, -680, '#ffe875', 'chusi', isBurst);
-      spawnBullet(s.playerX + 16, y, 110, -680, '#ffe875', 'chusi', isBurst);
+      spawnBullet(s.playerX, y - 4, 0, -720, mainColor, 'chusi', { big: true });
+      spawnBullet(s.playerX - 16, y, -110, -680, '#ffe875', 'chusi', { big: isBurst });
+      spawnBullet(s.playerX + 16, y, 110, -680, '#ffe875', 'chusi', { big: isBurst });
     } else {
-      // Lv.4 Rainbow Kingblade!
-      spawnBullet(s.playerX - 8, y - 4, -36, -750, '#ffd83b', 'chusi', true);
-      spawnBullet(s.playerX + 8, y - 4, 36, -750, '#4de1d6', 'chusi', true);
-      spawnBullet(s.playerX - 20, y, -155, -700, '#ff6ba9', 'chusi', true);
-      spawnBullet(s.playerX + 20, y, 155, -700, '#b685ff', 'chusi', true);
+      spawnBullet(s.playerX - 8, y - 4, -36, -750, '#ffd83b', 'chusi', { big: true });
+      spawnBullet(s.playerX + 8, y - 4, 36, -750, '#4de1d6', 'chusi', { big: true });
+      spawnBullet(s.playerX - 20, y, -155, -700, '#ff6ba9', 'chusi', { big: true });
+      spawnBullet(s.playerX + 20, y, 155, -700, '#b685ff', 'chusi', { big: true });
     }
 
-    // Fellow idol formation shots!
+    // Fellow idol formation shots with unique archetypes!
     const positions = this.getFormationPositions();
     for (const pos of positions) {
       if (pos.lead) continue;
       const idol = IDOLS[pos.id];
+      if (!idol) continue;
       if (pos.id === 'momo') {
-        spawnBullet(pos.x - 6, pos.y - 24, -45, -700, idol.color, 'momo', isBurst);
-        spawnBullet(pos.x + 6, pos.y - 24, 45, -700, idol.color, 'momo', isBurst);
+        spawnBullet(pos.x - 6, pos.y - 24, -45, -700, idol.color, 'momo', { big: isBurst });
+        spawnBullet(pos.x + 6, pos.y - 24, 45, -700, idol.color, 'momo', { big: isBurst });
+      } else if (pos.id === 'sora') {
+        // Piercing Cobalt Blue Ace Beam!
+        spawnBullet(pos.x, pos.y - 26, 0, -790, idol.color, 'sora', { big: true, pierce: 3, power: power * 1.15 });
+      } else if (pos.id === 'berry') {
+        // Crimson Critical Heart (25% chance ×3!)
+        const isCrit = Math.random() < 0.25;
+        spawnBullet(pos.x, pos.y - 24, (pos.x - s.playerX) * 0.5, -720, isCrit ? '#ff1e56' : idol.color, 'berry', {
+          big: isCrit || isBurst,
+          crit: isCrit,
+          power: isCrit ? power * 3 : power * 1.1
+        });
+      } else if (pos.id === 'yuzu') {
+        // Rapid neon lime double-beat shot
+        spawnBullet(pos.x, pos.y - 24, (pos.x - s.playerX) * 0.65, -760, idol.color, 'yuzu', { big: isBurst });
       } else {
-        spawnBullet(pos.x, pos.y - 24, (pos.x - s.playerX) * 0.7, -690, idol.color, pos.id, isBurst);
+        spawnBullet(pos.x, pos.y - 24, (pos.x - s.playerX) * 0.7, -690, idol.color, pos.id, { big: isBurst });
       }
     }
 
@@ -559,6 +692,9 @@ export class LiveRushEngine {
     const type = weightedPick(s.stageConfig.spawn.otakuWeights);
     const def = OTAKU_TYPES[type];
     const x = 44 + Math.random() * (STAGE_W - 88);
+    // DD color cycles from active squad colors + 1 extra decoy so all decks enjoy sniper matches!
+    const squadHexes = [...new Set(s.squad.map(id => IDOLS[id]?.color).filter(Boolean))];
+    const ddPool = [...squadHexes, '#ff526b', '#4de1d6'].slice(0, 5);
     s.otakus.push({
       id: this.nextId++,
       type,
@@ -572,7 +708,8 @@ export class LiveRushEngine {
       converted: false,
       convertTimer: 0,
       hitFlash: 0,
-      ddColorIndex: Math.floor(Math.random() * DD_COLORS.length),
+      ddPool,
+      ddColorIndex: Math.floor(Math.random() * ddPool.length),
       ddTimer: 0,
       isBoss: false,
       wavePhase: Math.random() * Math.PI * 2,
@@ -609,6 +746,7 @@ export class LiveRushEngine {
           converted: false,
           convertTimer: 0,
           hitFlash: 0,
+          ddPool: BASE_DD_COLORS,
           ddColorIndex: 0,
           ddTimer: 0,
           isBoss: true,
@@ -636,6 +774,7 @@ export class LiveRushEngine {
           converted: false,
           convertTimer: 0,
           hitFlash: 0,
+          ddPool: BASE_DD_COLORS,
           ddColorIndex: 0,
           ddTimer: 0,
           isBoss: true,
@@ -651,7 +790,7 @@ export class LiveRushEngine {
     const bonusKey = s.fortune?.weekdayTheme?.bonusKey;
     const weights = {
       kingblade: s.kingbladeLv < 4 ? (bonusKey === 'kingblade' ? 38 : 26) : 8,
-      cheki: (s.squad.includes('momo') ? 34 : 24) + (bonusKey === 'cheki' ? 12 : 0),
+      cheki: (this.hasMember('momo') ? 34 : 24) + (bonusKey === 'cheki' ? 12 : 0),
       flyer: bonusKey === 'flyer' ? 24 : 16,
       mic: s.shield === 0 ? (bonusKey === 'safety' ? 24 : 15) : 5,
       honey: s.hp < s.maxHp ? (bonusKey === 'safety' ? 28 : 19) : 5,
@@ -704,11 +843,17 @@ export class LiveRushEngine {
 
       for (const o of s.otakus) {
         if (o.converted || o.y < 92) continue;
+        if (b.hitIds && b.hitIds.has(o.id)) continue;
         const r = b.radius + o.radius;
         if (dist2(b.x, b.y, o.x, o.y) <= r * r) {
-          b.alive = false;
           this.hitOtaku(o, b);
-          break;
+          if (b.pierce > 0 && b.hitIds) {
+            b.hitIds.add(o.id);
+            b.pierce--;
+          } else {
+            b.alive = false;
+            break;
+          }
         }
       }
     }
@@ -718,17 +863,24 @@ export class LiveRushEngine {
   hitOtaku(o, bullet) {
     const s = this.state;
     let dmg = bullet.power || 1;
-    // Rabi passive: double conversion progress against Jijang otaku!
-    if (o.type === 'jijang' && s.squad.includes('rabi')) dmg *= 1.85;
+    if (o.type === 'jijang' && this.hasMember('rabi')) dmg *= 1.85;
+    if (o.isBoss && this.hasMember('sora')) dmg *= 1.35;
+    if (o.isBoss) dmg *= s.regimeBonus.bossDmgMult;
 
     let ddPerfect = false;
     if (o.type === 'dd') {
-      const currentHex = DD_COLORS[o.ddColorIndex];
-      const squadColors = s.squad.map(id => IDOLS[id].color);
+      const pool = o.ddPool || BASE_DD_COLORS;
+      const currentHex = pool[o.ddColorIndex % pool.length];
+      const squadColors = s.squad.map(id => IDOLS[id]?.color);
+      if (s.tourGuestId && IDOLS[s.tourGuestId]) squadColors.push(IDOLS[s.tourGuestId].color);
       if (squadColors.includes(currentHex)) {
         ddPerfect = true;
         dmg *= 1.8;
       }
+    }
+
+    if (bullet.crit) {
+      this.addPopup(o.x, o.y - 24, 'CRIT ×3!!', '#ff4769', 16);
     }
 
     o.hp -= dmg;
@@ -755,23 +907,27 @@ export class LiveRushEngine {
     s.combo++;
     if (s.combo > s.maxCombo) s.maxCombo = s.combo;
 
-    let mult = 1 + Math.min(1.5, s.combo * 0.04);
+    const totalCount = s.squad.length + (s.tourGuestId && !s.squad.includes(s.tourGuestId) ? 1 : 0);
+    let mult = (1 + Math.min(1.5, s.combo * 0.04)) * s.regimeBonus.scoreMult;
     if (s.uoTimer > 0) mult *= 2;
-    else if (s.feverTimer > 0) mult *= s.squad.length >= 4 ? 3 : 2;
+    else if (s.feverTimer > 0) mult *= totalCount >= 4 ? 3 : 2;
     if (s.mixTimer > 0) mult *= 1.25;
     if (s.magnetTimer > 0) mult *= 1.15;
-    if (o.type === 'oshi') mult *= 1.5; // Chusi passive!
+    if (o.type === 'oshi') mult *= 1.5;
     if (ddPerfect) {
       mult *= 2;
       s.perfectDD++;
     }
 
     const pts = Math.round(def.points * mult);
+    const fansEarned = Math.max(1, Math.round(def.fansGain * s.regimeBonus.fanMult));
     s.score += pts;
-    s.fans += def.fansGain;
+    s.fans += fansEarned;
     if (o.type === 'jijang') s.convertedJijang++;
 
-    const feverMult = s.fortune?.weekdayTheme?.bonusKey === 'fever' ? 1.25 : 1;
+    const feverMult = (s.fortune?.weekdayTheme?.bonusKey === 'fever' ? 1.25 : 1)
+      * (this.hasMember('coco') ? 1.3 : 1)
+      * s.regimeBonus.feverGainMult;
     if (s.feverTimer <= 0 && s.uoTimer <= 0) {
       s.fever = clamp(s.fever + def.feverGain * feverMult, 0, 100);
     }
@@ -784,7 +940,8 @@ export class LiveRushEngine {
     this.addPopup(o.x, o.y - 18, tag, ddPerfect ? '#4de1d6' : '#ffd83b', ddPerfect || o.isBoss ? 17 : 14);
 
     if (o.type === 'mix') {
-      s.mixTimer = 4.6;
+      const mixDur = 4.6 * (this.hasMember('yuzu') ? 1.5 : 1) * s.regimeBonus.mixDurationMult;
+      s.mixTimer = mixDur;
       this.showBanner('타이가! 파이어! 사이바!', '콜 체인 발동 · 연사력 & 스피드 UP!', '#ff8a3d', 1.8);
       this.emit({ type: 'mix_call' });
     } else if (o.type === 'uo_fan' && !fromBurst) {
@@ -800,7 +957,6 @@ export class LiveRushEngine {
       });
     }
 
-    // Boss drops golden cheki tickets!
     if (o.isBoss) {
       for (let i = -1; i <= 1; i++) {
         this.spawnItem('cheki', clamp(o.x + i * 36, 40, STAGE_W - 40), o.y);
@@ -814,15 +970,16 @@ export class LiveRushEngine {
       if (o.hitFlash > 0) o.hitFlash = Math.max(0, o.hitFlash - dt);
       if (o.converted) {
         o.convertTimer -= dt;
-        o.y -= 54 * dt; // Cheerful bounce upward!
+        o.y -= 54 * dt;
         continue;
       }
 
       if (o.type === 'dd') {
+        const pool = o.ddPool || BASE_DD_COLORS;
         o.ddTimer += dt;
         if (o.ddTimer >= 1.35) {
           o.ddTimer = 0;
-          o.ddColorIndex = (o.ddColorIndex + 1) % DD_COLORS.length;
+          o.ddColorIndex = (o.ddColorIndex + 1) % pool.length;
         }
       }
 
@@ -840,7 +997,6 @@ export class LiveRushEngine {
         if (o.x < 34 || o.x > STAGE_W - 34) o.vx *= -1;
       }
 
-      // Close pass cheers friendly oshi fans or converts anyone during UO Burst!
       const closeR = o.radius + 30;
       if (dist2(o.x, o.y, s.playerX, PLAYER_Y) <= closeR * closeR) {
         if (s.uoTimer > 0 || o.type === 'oshi') {
@@ -855,7 +1011,7 @@ export class LiveRushEngine {
 
   updateItems(dt, speedMult) {
     const s = this.state;
-    const magnetRange = s.magnetTimer > 0 ? 260 : s.squad.includes('luna') ? 135 : 68;
+    const magnetRange = s.magnetTimer > 0 ? 260 : this.hasMember('luna') ? 135 : 68;
 
     for (const item of s.items) {
       if (!item.alive) continue;
@@ -891,7 +1047,7 @@ export class LiveRushEngine {
         const names = ['', '싱글 킹블', '더블 킹블!', '3갈래 킹블!', '레인보우 킹블 MAX!'];
         this.addPopup(item.x, item.y - 16, names[s.kingbladeLv], '#ffd83b', 17);
       } else {
-        s.score += 300;
+        s.score += Math.round(300 * s.regimeBonus.scoreMult);
         s.fever = clamp(s.fever + 15, 0, 100);
         this.addPopup(item.x, item.y - 16, '레인보우 보너스 +300!', '#ffd83b', 16);
       }
@@ -899,11 +1055,12 @@ export class LiveRushEngine {
       this.triggerBurst(true);
     } else if (item.type === 'cheki') {
       s.chekiCount++;
-      s.score += 180;
+      const pts = Math.round(180 * (this.hasMember('miyu') ? 1.4 : 1) * s.regimeBonus.scoreMult);
+      s.score += pts;
       this.addPopup(item.x, item.y - 16, `체키권 +1! (${s.chekiCount})`, '#ff74b8', 16);
     } else if (item.type === 'flyer') {
       s.magnetTimer = 5.5;
-      s.score += 140;
+      s.score += Math.round(140 * s.regimeBonus.scoreMult);
       this.addPopup(item.x, item.y - 16, '홍보 플라이어 자석 ON!', '#4de1d6', 16);
     } else if (item.type === 'mic') {
       s.shield = Math.min(2, s.shield + 1);
@@ -914,7 +1071,7 @@ export class LiveRushEngine {
         s.hp++;
         this.addPopup(item.x, item.y - 16, '꿀물 컨디션 회복 ♥', '#ffbe4d', 16);
       } else {
-        s.score += 240;
+        s.score += Math.round(240 * s.regimeBonus.scoreMult);
         this.addPopup(item.x, item.y - 16, '목 컨디션 최상 +240!', '#ffbe4d', 16);
       }
     }
@@ -936,7 +1093,7 @@ export class LiveRushEngine {
       if (hitX && hitY) {
         if (s.uoTimer > 0 || s.feverTimer > 0) {
           h.destroyed = true;
-          s.score += 150;
+          s.score += Math.round(150 * s.regimeBonus.scoreMult);
           s.shakeTimer = 0.1;
           s.shakePower = 4;
           this.addPopup(h.x, h.y, '피버 돌파 +150!', '#ff9e2c', 15);
@@ -963,12 +1120,14 @@ export class LiveRushEngine {
     }
 
     s.hp = Math.max(0, s.hp - 1);
-    s.combo = 0;
+    // Berry passive: protects 50% of combo on hit!
+    s.combo = this.hasMember('berry') ? Math.floor(s.combo * 0.5) : 0;
     s.invulnTimer = 1.5;
     s.shakeTimer = 0.28;
     s.shakePower = 8;
     const def = HAZARD_TYPES[h.type];
-    this.addPopup(s.playerX, PLAYER_Y - 36, `${def.name}!`, '#ff526b', 16);
+    const msg = this.hasMember('berry') ? `${def.name}! (베리 콤보 보호)` : `${def.name}!`;
+    this.addPopup(s.playerX, PLAYER_Y - 36, msg, '#ff526b', 16);
     this.emit({ type: 'hurt', hp: s.hp, hazardType: h.type });
 
     if (s.hp <= 0) {
@@ -990,11 +1149,10 @@ export class LiveRushEngine {
   onBossCleared() {
     const s = this.state;
     s.wavesCleared++;
-    s.score += 600;
+    s.score += Math.round(600 * s.regimeBonus.scoreMult);
     this.emit({ type: 'boss_clear', kind: s.kind });
 
     if (s.kind === 'story') {
-      // Launch 5-second Cheki Bonus Time!
       s.mode = 'cheki';
       s.chekiTimer = 5.0;
       s.chekiSnaps = 0;
@@ -1014,7 +1172,20 @@ export class LiveRushEngine {
     s.bossDefeated = false;
     s.stageConfig = getTourWave(s.waveIndex, s.tourRun);
     if (s.hp < s.maxHp) s.hp++;
-    this.showBanner(s.stageConfig.title, '컨디션 +1 회복 · 다음 도시로!', s.stageConfig.theme.accent, 2.5);
+
+    // Every 2 waves during Endless Tour, summon a rotating New-Gen Guest Idol for fresh stage variety!
+    const candidates = NEW_GEN_IDS.filter(id => !s.squad.includes(id));
+    if (s.waveIndex % 2 === 1 && candidates.length) {
+      const guestId = candidates[Math.floor(s.waveIndex / 2) % candidates.length];
+      s.tourGuestId = guestId;
+      const g = IDOLS[guestId];
+      this.showBanner(`깜짝 게스트 ${g.name} 합류!!`, `${g.origin} · 이번 웨이브 지원!`, g.color, 2.6);
+      this.emit({ type: 'tour_guest', idolId: guestId, waveIndex: s.waveIndex });
+    } else {
+      s.tourGuestId = null;
+      this.showBanner(s.stageConfig.title, '컨디션 +1 회복 · 스카우트 티켓 +1!', s.stageConfig.theme.accent, 2.5);
+    }
+
     this.emit({ type: 'tour_wave', waveIndex: s.waveIndex, stage: s.stageConfig });
   }
 
@@ -1028,4 +1199,4 @@ export class LiveRushEngine {
   }
 }
 
-export { DD_COLORS };
+export { BASE_DD_COLORS as DD_COLORS };
