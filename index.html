@@ -42,10 +42,13 @@
       <div class="hud-meta-row">
         <span class="meta-chip" id="hud-fans">관객 0명</span>
         <span class="meta-chip" id="hud-cheki">📸 체키권 0</span>
+        <span class="meta-chip grit-chip" id="hud-grit" hidden>🔥 승부욕 ON</span>
         <button class="news-pill" id="news-btn" type="button" hidden>새소식 <span id="news-count">0</span></button>
       </div>
-      <div class="crowd-ticker" id="crowd-ticker" hidden>💬 객석 반응 대기 중…</div>
     </header>
+
+    <!-- Live Otaku Emotional Shift Feed (non-overlapping bottom-left 2-card stream) -->
+    <div class="crowd-feed" id="crowd-feed" hidden aria-live="polite"></div>
 
     <!-- Play Bottom Dock -->
     <section class="play-dock" id="play-dock" hidden aria-label="라이브 상태 및 버스트 조작">

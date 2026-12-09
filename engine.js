@@ -40,9 +40,29 @@ function weightedPick(weights, rand = Math.random) {
   return entries[entries.length - 1][0];
 }
 
+const MOOD_STAGE_META = {
+  init: { icon: '👀', label: '관망' },
+  wavering: { icon: '😳', label: '흔들림' },
+  tempted: { icon: '😰', label: '유혹 위기!' },
+  rescued: { icon: '😤', label: '오시헨 저지!' },
+  converted: { icon: '😍', label: '입덕 완료!' },
+  stolen: { icon: '💔', label: '오시헨 탈주!' },
+  revive: { icon: '🔥', label: '승부욕 감동!' }
+};
+
+function moodIconFor(otakuType, stage) {
+  if (stage === 'init') {
+    if (otakuType === 'jijang' || otakuType === 'kogi') return '😑';
+    if (otakuType === 'oshihen' || otakuType === 'camera' || otakuType === 'newbie') return '👀';
+    return '🙂';
+  }
+  return MOOD_STAGE_META[stage]?.icon || '💬';
+}
+
 export class LiveRushEngine {
-  constructor(onEvent = () => {}) {
+  constructor(onEvent = () => {}, randFn = Math.random) {
     this.onEvent = onEvent;
+    this.rand = typeof randFn === 'function' ? randFn : Math.random;
     this.nextId = 1;
     this.state = this.createEmptyState();
   }
@@ -137,8 +157,15 @@ export class LiveRushEngine {
       audienceShare: 50,
       rivalAttackTimer: 1.8,
       rivalPatternStep: 0,
-      // Live Otaku Mood Ticker state
+      // Chusi's Competitive Spirit (승부욕) boss revival state
+      gritRevives: 0,
+      maxGritRevives: 2,
+      gritFlash: 0,
+      // Live Otaku Mood Feed state
       lastMoodLog: '',
+      moodFeed: [],
+      lastMoodEmitTime: -10,
+      lastMoodPriority: 0,
       // Cheki bonus time
       chekiTimer: 0,
       chekiSnaps: 0,
@@ -190,12 +217,118 @@ export class LiveRushEngine {
     return Math.max(14, rawDps + aoeDps);
   }
 
-  reportOtakuMood(otakuType, stage, text) {
+  getChusiGritChance() {
+    const s = this.state;
+    if (!s.bossActive || s.gritRevives >= s.maxGritRevives) return 0;
+    const base = s.gritRevives === 0 ? 0.5 : 0.25;
+    const phaseBonus = s.bossPhase >= 3 ? 0.08 : s.bossPhase === 2 ? 0.04 : 0;
+    const comboBonus = s.combo >= 15 ? 0.07 : 0;
+    return Math.min(0.75, base + phaseBonus + comboBonus);
+  }
+
+  tryChusiGritRevive(reason) {
+    const s = this.state;
+    if (!s.bossActive) return false;
+    const chance = this.getChusiGritChance();
+    if (chance <= 0) return false;
+    const roll = this.rand();
+    if (roll >= chance) return false;
+
+    s.gritRevives++;
+    const isSecond = s.gritRevives >= 2;
+    const targetHp = isSecond ? 1 : Math.min(s.maxHp, 2);
+    s.hp = reason === 'hp_empty' ? targetHp : Math.max(s.hp, 1);
+
+    if (s.rivalTeamId) {
+      const targetShare = reason === 'audience_lost' ? (isSecond ? 30 : 38) : (isSecond ? 28 : 34);
+      s.audienceShare = Math.max(s.audienceShare, targetShare);
+    }
+
+    s.invulnTimer = 2.8;
+    s.gritFlash = 1.15;
+    s.shakeTimer = 0.42;
+    s.shakePower = 9;
+    if (s.feverTimer <= 0 && s.uoTimer <= 0) {
+      s.fever = clamp(s.fever + 25, 0, 100);
+    }
+
+    // Clear all active hazards so revival feels heroic and never causes an instant re-hit
+    for (const h of s.hazards) {
+      if (!h.destroyed) h.destroyed = true;
+    }
+
+    const title = isSecond ? '⚡ 츄시 초각성!! 기적의 2차 부활!!' : '🔥 츄시의 승부욕 발동!!';
+    const sub = reason === 'audience_lost'
+      ? `아직 안 끝났어! 객석 점유율 ${Math.round(s.audienceShare)}% 반격 · 무적 돌진!`
+      : `포기 못 해! 컨디션 ♥${s.hp}/${s.maxHp} 회복 · 무적 반격!`;
+    this.showBanner(title, sub, '#ff9e2c', 2.9);
+    this.addPopup(s.playerX, PLAYER_Y - 58, `🔥 승부욕 부활! ♥+${s.hp}`, '#ffd83b', 19);
+    this.reportOtakuMood('oshi', 'revive', '츄시가 끝까지 안 포기해!! 눈물 나!! 🔥', { fromStage: 'wavering', priority: 3 });
+
+    this.emit({
+      type: 'chusi_revive',
+      reason,
+      revives: s.gritRevives,
+      hp: s.hp,
+      maxHp: s.maxHp,
+      audienceShare: Math.round(s.audienceShare),
+      chance
+    });
+    return true;
+  }
+
+  reportOtakuMood(otakuType, stage, text, opts = {}) {
+    const s = this.state;
     const def = OTAKU_TYPES[otakuType] || OTAKU_TYPES.oshi;
-    const icon = stage === 'tempted' ? '😰' : stage === 'stolen' ? '💔' : stage === 'rescued' ? '😤' : stage === 'converted' ? '😍' : stage === 'wavering' ? '😳' : '💬';
-    const line = `${icon} ${def.name}: "${text}"`;
-    this.state.lastMoodLog = line;
-    this.emit({ type: 'otaku_mood', otakuType, stage, text, line });
+    const fromStage = opts.fromStage || null;
+    const toIcon = moodIconFor(otakuType, stage);
+    const fromIcon = fromStage && fromStage !== stage ? moodIconFor(otakuType, fromStage) : null;
+    const stageLabel = MOOD_STAGE_META[stage]?.label || '반응';
+    const transition = fromIcon ? `${fromIcon}→${toIcon}` : toIcon;
+    const priority = opts.priority ?? (
+      stage === 'stolen' || stage === 'tempted' || stage === 'rescued' || stage === 'revive' ? 3
+        : stage === 'wavering' || (stage === 'converted' && ['jijang', 'kogi', 'oshihen', 'cheki_whale', 'camera', 'overseas'].includes(otakuType)) ? 2
+          : 1
+    );
+
+    // Rate-limit noisy low-priority spam so dramatic emotional shifts stay readable!
+    const since = s.elapsed - s.lastMoodEmitTime;
+    if (priority < 3 && since < 0.85 && priority <= s.lastMoodPriority) return;
+
+    s.lastMoodEmitTime = s.elapsed;
+    s.lastMoodPriority = priority;
+    const line = `${transition} ${def.name}: "${text}"`;
+    s.lastMoodLog = line;
+    const entry = {
+      id: this.nextId++,
+      otakuType,
+      otakuName: def.name,
+      fromStage,
+      stage,
+      fromIcon,
+      toIcon,
+      transition,
+      stageLabel,
+      text,
+      line,
+      priority,
+      at: s.elapsed
+    };
+    s.moodFeed.unshift(entry);
+    if (s.moodFeed.length > 6) s.moodFeed.length = 6;
+    this.emit({ type: 'otaku_mood', ...entry });
+  }
+
+  setOtakuMood(o, nextStage, text, opts = {}) {
+    const prev = o.mood || 'init';
+    o.prevMood = prev;
+    o.mood = nextStage;
+    o.moodBadge = prev !== nextStage ? `${moodIconFor(o.type, prev)}→${moodIconFor(o.type, nextStage)}` : moodIconFor(o.type, nextStage);
+    o.moodFlash = 0.45;
+    o.speech = text;
+    if (opts.report !== false) {
+      this.reportOtakuMood(o.type, nextStage, text, { fromStage: prev, priority: opts.priority });
+    }
   }
 
   applyRegimeAndSynergies(s, options = {}) {
@@ -492,6 +625,7 @@ export class LiveRushEngine {
     if (s.cocoSparkFlash > 0) s.cocoSparkFlash = Math.max(0, s.cocoSparkFlash - clampedDt);
     if (s.miyuHealFlash > 0) s.miyuHealFlash = Math.max(0, s.miyuHealFlash - clampedDt);
     if (s.serenaBeamFlash > 0) s.serenaBeamFlash = Math.max(0, s.serenaBeamFlash - clampedDt);
+    if (s.gritFlash > 0) s.gritFlash = Math.max(0, s.gritFlash - clampedDt);
 
     // Squad passives
     if ((this.hasMember('luna') || this.hasMember('noa') || this.hasMember('karin')) && s.shield < 1) {
@@ -642,6 +776,7 @@ export class LiveRushEngine {
         s.audienceShare = clamp(s.audienceShare + (phasePressure + advAdjust) * clampedDt, 0, 100);
 
         if (s.audienceShare <= 0) {
+          if (this.tryChusiGritRevive('audience_lost')) return;
           s.mode = 'fail';
           this.emit({
             type: 'stage_fail',
@@ -706,7 +841,7 @@ export class LiveRushEngine {
       s.shakeTimer = 0.3;
       s.shakePower = 6;
       this.showBanner(`🔥 PHASE 2 · ${team.name} 피버 돌입!!`, '3갈래 유혹 파동 & 오시헨 공세 강화!', team.color, 2.3);
-      this.reportOtakuMood('oshihen', 'tempted', `${team.name} 피버 터졌다!! 흔들려!!`);
+      this.reportOtakuMood('oshihen', 'tempted', `${team.name} 피버 터졌다!! 흔들려!!`, { fromStage: 'init', priority: 3 });
       this.emit({ type: 'boss', title: 'PHASE 2' });
     } else if (s.bossPhase === 2 && hpRatio <= 0.33) {
       s.bossPhase = 3;
@@ -714,7 +849,7 @@ export class LiveRushEngine {
       s.shakeTimer = 0.35;
       s.shakePower = 7;
       this.showBanner(`⚡ FINAL PHASE · 최후의 앙코르 데스매치!!`, '탄막을 피하고 객석 점유율을 사수하라!', '#ff4769', 2.4);
-      this.reportOtakuMood('kogi', 'wavering', '양 팀 다 미쳤다!! 누가 이길지 모르겠어!!');
+      this.reportOtakuMood('kogi', 'wavering', '양 팀 다 미쳤다!! 누가 이길지 모르겠어!!', { fromStage: 'init', priority: 3 });
       this.emit({ type: 'boss', title: 'PHASE 3' });
     }
   }
@@ -762,15 +897,13 @@ export class LiveRushEngine {
       }
     }
 
-    // Actively TEMPT an un-converted vulnerable otaku (gives player 2.4s to rescue them with Res!)
+    // Actively TEMPT an un-converted vulnerable otaku (gives player 2.8s to rescue them with Res!)
     const target = s.otakus.find(o => !o.converted && !o.isBoss && o.mood !== 'tempted' && o.y > 130 && o.y < 520 && (OTAKU_TYPES[o.type]?.oshihenRisk || 0) >= 0.35);
     if (target) {
-      target.mood = 'tempted';
-      target.temptTimer = 2.4;
+      target.temptTimer = 2.8;
       const moods = OTAKU_MOODS[target.type] || OTAKU_MOODS.oshihen;
       const line = pick(moods.tempted);
-      target.speech = line;
-      this.reportOtakuMood(target.type, 'tempted', line);
+      this.setOtakuMood(target, 'tempted', line, { priority: 3 });
     }
   }
 
@@ -848,16 +981,19 @@ export class LiveRushEngine {
     const ddPool = [...squadHexes, '#ff526b', '#4de1d6'].slice(0, 5);
     const horizSpeed = type === 'overseas' ? (Math.random() < 0.5 ? -86 : 86) : type === 'dd' || type === 'oshihen' ? (Math.random() < 0.5 ? -38 : 38) : 0;
     // Show opening thought on interesting types so player sees their initial skepticism/curiosity!
-    const showInitSpeech = ['jijang', 'oshihen', 'kogi', 'cheki_whale', 'camera', 'newbie'].includes(type) && Math.random() < 0.65;
+    const showInitSpeech = ['jijang', 'oshihen', 'kogi', 'cheki_whale', 'camera', 'newbie'].includes(type) && Math.random() < 0.78;
     s.otakus.push({
       id: this.nextId++,
       type, x, y: -36, vx: horizSpeed,
       speed: def.speed * (0.92 + Math.random() * 0.16),
       hp: def.hp, maxHp: def.hp, radius: def.radius,
-      converted: false, convertTimer: 0, hitFlash: 0,
+      converted: false, convertTimer: 0, convertMaxTimer: 1.65, hitFlash: 0,
       ddPool, ddColorIndex: Math.floor(Math.random() * ddPool.length), ddTimer: 0,
       focusPhase: Math.random() * 2,
       mood: 'init', // init | wavering | tempted | rescued | converted | stolen
+      prevMood: 'init',
+      moodBadge: moodIconFor(type, 'init'),
+      moodFlash: 0,
       temptTimer: 0,
       isBoss: false, bossIdolId: null,
       wavePhase: Math.random() * Math.PI * 2,
@@ -899,7 +1035,7 @@ export class LiveRushEngine {
           ? `상성 열세 ×${s.rivalAdvantage} (위험!)`
           : `상성 호각 (${AFFINITIES[team.affinity].icon}${AFFINITIES[team.affinity].name})`;
       this.showBanner(`⚔️ ${team.name} 3페이즈 보스전!`, `${advLabel} · 1분 총력 오타 쟁탈전!`, team.color, 2.8);
-      this.reportOtakuMood('oshihen', 'init', `${team.name} 등장!! 어느 쪽을 응원하지?!`);
+      this.reportOtakuMood('oshihen', 'init', `${team.name} 등장!! 어느 쪽을 응원하지?!`, { priority: 3 });
       this.emit({ type: 'boss', title: bossCfg.title, rivalTeamId: tid });
 
       const eachHp = roster.length >= 2 ? Math.ceil(totalScaledHp * 0.52) : totalScaledHp;
@@ -1049,16 +1185,14 @@ export class LiveRushEngine {
 
     // Rescuing a tempted otaku right before they flip to the rival!
     if (!o.isBoss && o.mood === 'tempted') {
-      o.mood = 'rescued';
       o.temptTimer = 0;
       const moods = OTAKU_MOODS[o.type] || OTAKU_MOODS.oshihen;
       const line = pick(moods.rescued);
-      o.speech = line;
+      this.setOtakuMood(o, 'rescued', line, { priority: 3 });
       specialPerfect = true;
       specialLabel = '오시헨 저지!';
       dmg *= 2.5;
       if (s.rivalTeamId) s.audienceShare = clamp(s.audienceShare + 9, 0, 100);
-      this.reportOtakuMood(o.type, 'rescued', line);
     } else if (o.type === 'dd') {
       const pool = o.ddPool || BASE_DD_COLORS;
       const currentHex = pool[o.ddColorIndex % pool.length];
@@ -1091,13 +1225,11 @@ export class LiveRushEngine {
       this.satisfyOtaku(o, false, specialPerfect, specialLabel);
     } else {
       this.emit({ type: 'hit', otakuType: o.type });
-      // Live Emotional Shift: init -> wavering when below 65% HP!
-      if (!o.isBoss && o.mood === 'init' && o.hp <= o.maxHp * 0.68) {
-        o.mood = 'wavering';
+      // Live Emotional Shift: init -> wavering when below 72% HP!
+      if (!o.isBoss && o.mood === 'init' && o.hp <= o.maxHp * 0.72) {
         const moods = OTAKU_MOODS[o.type] || OTAKU_MOODS.jijang;
         const line = pick(moods.wavering);
-        o.speech = line;
-        this.reportOtakuMood(o.type, 'wavering', line);
+        this.setOtakuMood(o, 'wavering', line, { priority: 2 });
       }
     }
   }
@@ -1106,18 +1238,18 @@ export class LiveRushEngine {
     const s = this.state;
     if (o.converted) return;
     o.converted = true;
-    o.mood = 'converted';
-    o.convertTimer = 0.78;
+    o.convertTimer = 1.65;
+    o.convertMaxTimer = 1.65;
     const def = OTAKU_TYPES[o.type] || OTAKU_TYPES.oshi;
     const moods = OTAKU_MOODS[o.type] || OTAKU_MOODS.oshi;
     const convLine = o.bossIdolId
       ? (IDOLS[o.bossIdolId]?.waverQuote?.slice(0, 20) || '…완패야!')
       : pick(moods.converted);
-    o.speech = convLine;
-
-    if (!o.isBoss && (['jijang', 'oshihen', 'kogi', 'cheki_whale', 'camera', 'overseas'].includes(o.type) || specialPerfect)) {
-      this.reportOtakuMood(o.type, 'converted', convLine);
-    }
+    const shouldReport = !o.isBoss && (['jijang', 'oshihen', 'kogi', 'cheki_whale', 'camera', 'overseas', 'newbie'].includes(o.type) || specialPerfect);
+    this.setOtakuMood(o, 'converted', convLine, {
+      report: shouldReport,
+      priority: specialPerfect || ['jijang', 'kogi', 'oshihen'].includes(o.type) ? 2 : 1
+    });
 
     s.combo++;
     if (s.combo > s.maxCombo) s.maxCombo = s.combo;
@@ -1194,10 +1326,11 @@ export class LiveRushEngine {
     const s = this.state;
     for (const o of s.otakus) {
       if (o.hitFlash > 0) o.hitFlash = Math.max(0, o.hitFlash - dt);
+      if (o.moodFlash > 0) o.moodFlash = Math.max(0, o.moodFlash - dt);
       o.focusPhase += dt;
       if (o.converted) {
         o.convertTimer -= dt;
-        o.y -= 54 * dt;
+        o.y -= 24 * dt;
         continue;
       }
 
@@ -1206,13 +1339,12 @@ export class LiveRushEngine {
         o.temptTimer -= dt;
         if (o.temptTimer <= 0) {
           o.converted = true;
-          o.mood = 'stolen';
-          o.convertTimer = 0.65;
-          o.speech = '💔 미안… 저쪽 팀으로 갈게!';
+          o.convertTimer = 1.85;
+          o.convertMaxTimer = 1.85;
+          this.setOtakuMood(o, 'stolen', '미안… 라이벌 쪽으로 갈게!', { priority: 3 });
           s.fansStolenByRival++;
           s.audienceShare = clamp(s.audienceShare - 11, 0, 100);
           this.addPopup(o.x, o.y - 16, '오시헨 뺏김! -11%', '#ff4769', 15);
-          this.reportOtakuMood(o.type, 'stolen', '미안 츄시… 라이벌 무대에 반해서 오시헨할게!');
           continue;
         }
       }
@@ -1374,6 +1506,7 @@ export class LiveRushEngine {
     this.emit({ type: 'hurt', hp: s.hp, hazardType: h.type });
 
     if (s.hp <= 0) {
+      if (this.tryChusiGritRevive('hp_empty')) return;
       s.mode = 'fail';
       this.emit({
         type: 'stage_fail',
@@ -1416,6 +1549,8 @@ export class LiveRushEngine {
     s.stageTime = 0;
     s.bossActive = false;
     s.bossDefeated = false;
+    s.gritRevives = 0;
+    s.gritFlash = 0;
     s.stageConfig = getTourWave(s.waveIndex, s.tourRun);
     s.rivalTeamId = s.stageConfig.boss?.rivalTeamId || null;
     s.rivalFeaturedBoss = s.stageConfig.boss?.featuredBoss || null;

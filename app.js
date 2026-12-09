@@ -70,6 +70,73 @@ let regimeTab = 'deck';
 let chapterAct = 1;
 let resultPrimaryAction = null;
 let resultSecondaryAction = null;
+let lastMoodCardAt = 0;
+let lastMoodCardText = '';
+const moodCardTimers = new Set();
+
+function clearCrowdFeed() {
+  for (const t of moodCardTimers) clearTimeout(t);
+  moodCardTimers.clear();
+  lastMoodCardAt = 0;
+  lastMoodCardText = '';
+  const feed = $('crowd-feed');
+  if (feed) {
+    feed.innerHTML = '';
+    feed.hidden = true;
+  }
+}
+
+function pushCrowdMoodCard(ev) {
+  const feed = $('crowd-feed');
+  if (!feed || screen !== 'play') return;
+  const now = performance.now();
+  const priority = ev.priority || 1;
+  // Keep readable pacing: low/mid priority respects 1.15s spacing; urgent (priority 3) appears immediately!
+  if (priority < 3 && now - lastMoodCardAt < 1150) return;
+  const dedupKey = `${ev.otakuType}:${ev.stage}:${ev.text}`;
+  if (dedupKey === lastMoodCardText && now - lastMoodCardAt < 2800) return;
+
+  lastMoodCardAt = now;
+  lastMoodCardText = dedupKey;
+  feed.hidden = false;
+
+  const card = document.createElement('div');
+  const toneClass = ev.stage === 'revive'
+    ? 'mood-grit'
+    : (ev.stage === 'tempted' || ev.stage === 'stolen')
+      ? 'mood-alert'
+      : (ev.stage === 'rescued' || ev.stage === 'converted')
+        ? 'mood-good'
+        : '';
+  card.className = `mood-card ${toneClass}`.trim();
+  const shiftTag = `${ev.transition || '💬'} ${ev.stageLabel || '반응'}`;
+  card.innerHTML = `
+    <div class="mood-card-head">
+      <span class="mood-shift-pill">${esc(shiftTag)}</span>
+      <span class="mood-otaku-name">${esc(ev.otakuName || '관객')}</span>
+    </div>
+    <div class="mood-card-quote">"${esc(ev.text || '')}"</div>
+  `;
+
+  feed.appendChild(card);
+  // Keep at most 2 crisp cards visible so the stage stays clean and readable
+  while (feed.children.length > 2) {
+    feed.removeChild(feed.firstElementChild);
+  }
+
+  const holdMs = priority >= 3 ? 4600 : 3900;
+  const fadeTimer = setTimeout(() => {
+    moodCardTimers.delete(fadeTimer);
+    card.classList.add('is-fading');
+    const rmTimer = setTimeout(() => {
+      moodCardTimers.delete(rmTimer);
+      card.remove();
+      if (feed.children.length === 0) feed.hidden = true;
+    }, 460);
+    moodCardTimers.add(rmTimer);
+  }, holdMs);
+  moodCardTimers.add(fadeTimer);
+}
 
 function persist() {
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (_) {}
@@ -155,8 +222,7 @@ function setScreen(next) {
   $('result-screen').hidden = next !== 'result';
   if (next !== 'play') {
     $('drag-hint').hidden = true;
-    const ticker = $('crowd-ticker');
-    if (ticker) ticker.hidden = true;
+    clearCrowdFeed();
     audio?.stopBgm();
   }
   updateNewsBadge();
@@ -236,6 +302,16 @@ function updatePlayHUD() {
   $('hud-score').textContent = s.score.toLocaleString('ko-KR');
   $('hud-fans').textContent = `관객 ${s.fans}명`;
   $('hud-cheki').textContent = `📸 체키권 ${s.chekiCount}`;
+  const gritEl = $('hud-grit');
+  if (gritEl) {
+    gritEl.hidden = !s.bossActive;
+    if (s.bossActive) {
+      const pctChance = Math.round(engine.getChusiGritChance() * 100);
+      gritEl.textContent = s.gritRevives > 0
+        ? (pctChance > 0 ? `🔥 승부욕×${s.gritRevives} (${pctChance}%)` : `🔥 승부욕×${s.gritRevives} MAX`)
+        : `🔥 승부욕 ${pctChance}%`;
+    }
+  }
 
   const pct = s.bossActive ? 100 : Math.min(100, (s.stageTime / Math.max(1, s.stageConfig.duration)) * 100);
   $('hud-progress').style.width = `${pct}%`;
@@ -350,13 +426,13 @@ function onEngineEvent(ev) {
     addNews(`투어 깜짝 게스트 ${g.name}!`, `${g.origin} · 신체제·덱에서 정식 영입할 수 있어요!`);
   }
   if (ev.type === 'otaku_mood') {
-    const ticker = $('crowd-ticker');
-    if (ticker) {
-      ticker.hidden = false;
-      ticker.textContent = ev.line;
-      ticker.classList.toggle('mood-alert', ev.stage === 'tempted' || ev.stage === 'stolen');
-      ticker.classList.toggle('mood-good', ev.stage === 'rescued' || ev.stage === 'converted');
-    }
+    pushCrowdMoodCard(ev);
+  }
+  if (ev.type === 'chusi_revive') {
+    sfx('uo');
+    if (save.settings.haptics && navigator.vibrate) navigator.vibrate([25, 30, 45]);
+    toast(`🔥 츄시의 승부욕 발동!! 컨디션 ♥${ev.hp}/${ev.maxHp} 회복!`);
+    addNews('🔥 츄시의 승부욕 기적 부활!', `보스전 절체절명의 위기에서 컨디션 일부 회복(${ev.hp}/${ev.maxHp})으로 반격했어요!`);
   }
   if (ev.type === 'boss') {
     sfx('boss');
@@ -424,6 +500,7 @@ function launchStoryChapter(chapterIndex, playPreStory = true) {
   const ch = CHAPTERS[chapterIndex];
   const beginStage = () => {
     activateAudio(true);
+    clearCrowdFeed();
     const opts = buildRunOptions();
     engine.startStory(chapterIndex, save.selectedSquad, dailyFortune(), opts);
     setScreen('play');
@@ -443,6 +520,7 @@ function launchStoryChapter(chapterIndex, playPreStory = true) {
 function launchTour(useResume = true) {
   closeModal();
   activateAudio(true);
+  clearCrowdFeed();
   const resume = useResume ? save.tourResume : null;
   const run = resume?.tourRun ? makeTourRun(resume.tourRun) : makeTourRun();
   const opts = buildRunOptions();

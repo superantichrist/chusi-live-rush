@@ -138,10 +138,97 @@ test('CH.6 boss dynamically scales to maxed Lv.4 4-idol squad (cannot be 1-secon
   const moodEvents = events.filter(e => e.type === 'otaku_mood');
   assert.ok(moodEvents.length > 0, 'otaku mood shifts emit live events');
 
-  // Verify audience share dropping to 0% triggers rival boss defeat!
+  // Verify audience share dropping to 0% triggers rival boss defeat when Chusi's grit doesn't roll!
+  engine.rand = () => 0.99;
   engine.state.audienceShare = 0.01;
   engine.state.rivalAdvantage = 0.85;
   engine.step(0.05);
   assert.equal(engine.state.mode, 'fail');
   assert.ok(events.some(e => e.type === 'stage_fail' && e.reason === 'audience_lost'));
+});
+
+test('Chusi Competitive Spirit revives probabilistically on boss defeat (hp_empty & audience_lost), recovers partial HP/share, clears hazards, and respects revive cap', () => {
+  const events = [];
+  const engine = new LiveRushEngine(e => events.push(e), () => 0.1);
+  engine.startStory(5, ['chusi', 'coco'], undefined, {
+    rivalRosters: { neon_blade: ['reina', 'karin'] }
+  });
+
+  // 1. Outside boss fight, fatal hit does NOT trigger boss grit revival
+  engine.state.hp = 1;
+  engine.state.shield = 0;
+  engine.takeHazardHit({ type: 'cable' });
+  assert.equal(engine.state.mode, 'fail');
+  assert.equal(engine.state.gritRevives, 0);
+
+  // 2. During boss fight, hp_empty triggers 1st revival -> recovers 2/3 HP, invuln, clears hazards
+  events.length = 0;
+  engine.startStory(5, ['chusi', 'coco'], undefined, {
+    rivalRosters: { neon_blade: ['reina', 'karin'] }
+  });
+  engine.spawnBossWave(engine.state.stageConfig.boss);
+  engine.state.hp = 1;
+  engine.state.shield = 0;
+  engine.state.hazards.push({ id: 999, type: 'rival_wave', x: 200, y: 500, vx: 0, width: 60, height: 22, speed: 200, destroyed: false, pulse: 0 });
+  engine.takeHazardHit({ type: 'rival_wave' });
+
+  assert.equal(engine.state.mode, 'play', 'Chusi should revive instead of failing');
+  assert.equal(engine.state.gritRevives, 1);
+  assert.equal(engine.state.hp, 2, '1st revival restores partial HP (2/3)');
+  assert.ok(engine.state.invulnTimer >= 2.5);
+  assert.ok(engine.state.gritFlash > 0);
+  assert.equal(engine.state.hazards.every(h => h.destroyed), true, 'revival clears active hazards');
+  assert.ok(events.some(e => e.type === 'chusi_revive' && e.reason === 'hp_empty' && e.hp === 2));
+
+  // 3. Audience share loss triggers 2nd revival -> restores audience share & keeps play alive
+  engine.state.invulnTimer = 0;
+  engine.state.audienceShare = 0.01;
+  engine.state.rivalAdvantage = 0.85;
+  engine.step(0.05);
+  assert.equal(engine.state.mode, 'play', '2nd miracle revival saves from audience loss');
+  assert.equal(engine.state.gritRevives, 2);
+  assert.ok(engine.state.audienceShare >= 28);
+  assert.ok(events.some(e => e.type === 'chusi_revive' && e.reason === 'audience_lost'));
+
+  // 4. After reaching maxGritRevives (2), next fatal blow properly fails the stage
+  assert.equal(engine.getChusiGritChance(), 0);
+  engine.state.hp = 1;
+  engine.state.shield = 0;
+  engine.state.invulnTimer = 0;
+  engine.takeHazardHit({ type: 'rival_wave' });
+  assert.equal(engine.state.mode, 'fail');
+  assert.ok(events.some(e => e.type === 'stage_fail' && e.reason === 'hp_empty'));
+});
+
+test('otaku emotional shifts emit explicit transition badges and linger longer for clear readability', () => {
+  const events = [];
+  const engine = new LiveRushEngine(e => events.push(e));
+  engine.startStory(5, ['chusi'], undefined, { rivalRosters: { neon_blade: ['reina', 'karin'] } });
+
+  // Spawn a jijang otaku and damage into wavering -> converted
+  const jijang = {
+    id: 501, type: 'jijang', x: 200, y: 260, vx: 0, speed: 60,
+    hp: 6, maxHp: 6, radius: 24, converted: false, convertTimer: 0, convertMaxTimer: 1.65,
+    hitFlash: 0, ddPool: ['#ffd83b'], ddColorIndex: 0, ddTimer: 0, focusPhase: 0,
+    mood: 'init', prevMood: 'init', moodBadge: '😑', moodFlash: 0, temptTimer: 0,
+    isBoss: false, bossIdolId: null, wavePhase: 0, speech: '어디 보자'
+  };
+  engine.state.otakus.push(jijang);
+
+  engine.hitOtaku(jijang, { power: 2.5, affinity: 'sun', crit: false });
+  assert.equal(jijang.mood, 'wavering');
+  assert.equal(jijang.prevMood, 'init');
+  assert.equal(jijang.moodBadge, '😑→😳');
+
+  engine.state.elapsed += 1.5; // advance past rate limiter
+  engine.hitOtaku(jijang, { power: 10, affinity: 'sun', crit: false });
+  assert.equal(jijang.converted, true);
+  assert.equal(jijang.mood, 'converted');
+  assert.equal(jijang.moodBadge, '😳→😍');
+  assert.ok(jijang.convertTimer >= 1.6, 'converted otaku lingers >= 1.6s so player can read the mood shift');
+
+  const moodEvents = events.filter(e => e.type === 'otaku_mood');
+  assert.ok(moodEvents.some(e => e.transition === '😑→😳' && e.stage === 'wavering'));
+  assert.ok(moodEvents.some(e => e.transition === '😳→😍' && e.stage === 'converted'));
+  assert.ok(engine.state.moodFeed.length >= 2);
 });

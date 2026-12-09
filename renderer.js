@@ -84,6 +84,9 @@ export class StageRenderer {
       this.spawnBurst(state.playerX, PLAYER_Y - 10, idol?.color || '#fff', 22, 'heart');
     } else if (event.type === 'hurt') {
       this.spawnBurst(state.playerX, PLAYER_Y, '#ff526b', 16, 'spark');
+    } else if (event.type === 'chusi_revive') {
+      this.spawnBurst(state.playerX, PLAYER_Y - 6, '#ffd83b', 30, 'heart');
+      this.spawnBurst(state.playerX, PLAYER_Y - 6, '#ff6b00', 26, 'spark');
     } else if (event.type === 'cheki_snap') {
       this.spawnBurst(STAGE_W / 2, STAGE_H * 0.44, '#ffd83b', 18, 'heart');
     }
@@ -180,6 +183,26 @@ export class StageRenderer {
       ctx.beginPath();
       ctx.arc(s.playerX, PLAYER_Y, 30 + prog * 400, 0, Math.PI * 2);
       ctx.stroke();
+      ctx.restore();
+    }
+    if (s.gritFlash > 0) {
+      const prog = 1 - s.gritFlash / 1.15;
+      ctx.save();
+      // Fiery golden shockwave rings from Chusi's Competitive Spirit!
+      ctx.strokeStyle = `rgba(255, 216, 59, ${(1 - prog) * 0.95})`;
+      ctx.lineWidth = 11 * (1 - prog * 0.5);
+      ctx.beginPath();
+      ctx.arc(s.playerX, PLAYER_Y, 28 + prog * 460, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = `rgba(255, 92, 43, ${(1 - prog) * 0.85})`;
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.arc(s.playerX, PLAYER_Y, 18 + prog * 340, 0, Math.PI * 2);
+      ctx.stroke();
+      // Warm golden screen flash border
+      ctx.strokeStyle = `rgba(255, 190, 46, ${(1 - prog) * 0.75})`;
+      ctx.lineWidth = 10;
+      ctx.strokeRect(5, 5, STAGE_W - 10, STAGE_H - 10);
       ctx.restore();
     }
 
@@ -508,7 +531,13 @@ export class StageRenderer {
     ctx.save();
     ctx.translate(o.x, o.y);
 
-    const alpha = o.converted ? Math.max(0, o.convertTimer / 0.72) : 1;
+    // Stay 100% opaque for the first 68% of convertTimer so mood shift bubbles are clearly readable!
+    let alpha = 1;
+    if (o.converted) {
+      const maxT = o.convertMaxTimer || 1.65;
+      const frac = Math.max(0, o.convertTimer / maxT);
+      alpha = frac > 0.32 ? 1 : frac / 0.32;
+    }
     ctx.globalAlpha = alpha;
     if (o.hitFlash > 0) {
       ctx.scale(1.12, 0.92);
@@ -584,24 +613,32 @@ export class StageRenderer {
 
     // Tempted otaku urgent warning ring + countdown arc!
     if (o.mood === 'tempted' && !o.converted) {
-      const ratio = Math.max(0, Math.min(1, (o.temptTimer || 0) / 2.4));
+      const ratio = Math.max(0, Math.min(1, (o.temptTimer || 0) / 2.8));
       ctx.save();
       ctx.strokeStyle = '#ff2e88';
-      ctx.lineWidth = 3.6;
+      ctx.lineWidth = 4;
       ctx.beginPath();
-      ctx.arc(0, 0, r + 9, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio);
+      ctx.arc(0, 0, r + 10, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio);
       ctx.stroke();
-      ctx.font = '900 10px "Pretendard", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillStyle = '#ff6ba9';
-      ctx.fillText('😰 흔들림! 레스 구출!', 0, -r - 36);
+      ctx.fillStyle = 'rgba(255, 46, 136, 0.22)';
+      ctx.beginPath();
+      ctx.arc(0, 0, r + 9, 0, Math.PI * 2);
+      ctx.fill();
       ctx.restore();
     } else if (o.mood === 'wavering' && !o.converted) {
       ctx.save();
-      ctx.strokeStyle = 'rgba(255, 216, 59, 0.78)';
-      ctx.lineWidth = 2.4;
+      ctx.strokeStyle = 'rgba(255, 216, 59, 0.88)';
+      ctx.lineWidth = 2.8;
       ctx.beginPath();
-      ctx.arc(0, 0, r + 6, 0, Math.PI * 2);
+      ctx.arc(0, 0, r + 7, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    } else if (o.mood === 'rescued' && !o.converted) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(77, 225, 214, 0.92)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, 0, r + 7, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
     }
@@ -692,10 +729,23 @@ export class StageRenderer {
     ctx.arc(0, -r * 0.26, r * 0.54, Math.PI * 1.05, Math.PI * -0.05);
     ctx.fill();
 
-    // Facial expression
+    // Facial expression reflecting real-time emotional state
     const ey = -r * 0.12;
     const ex = r * 0.2;
-    if (o.converted) {
+    if (o.mood === 'stolen') {
+      // Heartbroken / flipped to rival
+      ctx.strokeStyle = '#ff4769';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(-ex - 3, ey - 2);
+      ctx.lineTo(-ex + 3, ey + 2);
+      ctx.moveTo(ex + 3, ey - 2);
+      ctx.lineTo(ex - 3, ey + 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0, ey + 10, 4.5, Math.PI + 0.2, Math.PI * 2 - 0.2);
+      ctx.stroke();
+    } else if (o.converted) {
       // Heart eyes!
       drawHeart(ctx, -ex, ey, 5.2, '#ff4d8d');
       drawHeart(ctx, ex, ey, 5.2, '#ff4d8d');
@@ -703,6 +753,23 @@ export class StageRenderer {
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.arc(0, ey + 7, 5, 0.1, Math.PI - 0.1);
+      ctx.stroke();
+    } else if (o.mood === 'tempted') {
+      // Wide conflicted eyes + sweat drop!
+      ctx.fillStyle = '#262335';
+      ctx.beginPath();
+      ctx.arc(-ex, ey, 3.2, 0, Math.PI * 2);
+      ctx.arc(ex, ey, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#60a5fa';
+      ctx.beginPath();
+      ctx.arc(r * 0.42, ey - 4, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#ff2e88';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-4, ey + 7);
+      ctx.lineTo(4, ey + 7);
       ctx.stroke();
     } else if (o.type === 'jijang') {
       // Deadpan flat eyes + crossed arms!
@@ -810,16 +877,51 @@ export class StageRenderer {
       ctx.fill();
     }
 
-    // Cute speech bubble on conversion or mid-jijang blush
+    // High-contrast mood-coded emotional shift bubble (clamped cleanly within stage bounds!)
     if (o.speech) {
-      ctx.font = '800 11px "Pretendard", sans-serif';
-      const tw = ctx.measureText(o.speech).width + 14;
-      drawRoundedRect(ctx, -tw / 2, -r - 30, tw, 20, 10);
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
+      ctx.save();
+      const moodStyles = {
+        tempted: { bg: 'rgba(72, 10, 40, 0.96)', border: '#ff2e88', text: '#ffe1ee' },
+        stolen: { bg: 'rgba(56, 8, 22, 0.96)', border: '#ff4769', text: '#ffd4dc' },
+        rescued: { bg: 'rgba(11, 52, 56, 0.96)', border: '#4de1d6', text: '#dcfffb' },
+        wavering: { bg: 'rgba(255, 248, 214, 0.97)', border: '#f59e0b', text: '#2a163f' },
+        converted: { bg: 'rgba(255, 253, 244, 0.98)', border: '#ff6ba9', text: '#241238' },
+        init: { bg: 'rgba(26, 16, 48, 0.92)', border: 'rgba(207, 196, 232, 0.55)', text: '#f4eeff' }
+      };
+      const st = moodStyles[o.mood] || moodStyles.init;
+      const badge = o.moodBadge ? `${o.moodBadge} ` : '';
+      const label = `${badge}${o.speech}`;
+      const pop = o.moodFlash > 0 ? 1 + (o.moodFlash / 0.45) * 0.14 : 1;
+
+      ctx.font = '800 11.5px "Pretendard", "Apple SD Gothic Neo", sans-serif';
+      const tw = Math.min(STAGE_W - 24, ctx.measureText(label).width + 18);
+      const bh = 23;
+      // Keep bubble inside horizontal edges regardless of otaku x
+      const minBx = -o.x + 8;
+      const maxBx = STAGE_W - o.x - tw - 8;
+      const bx = Math.max(minBx, Math.min(maxBx, -tw / 2));
+      // Avoid clipping behind top HUD / Boss bar
+      const topLimit = s.bossActive ? 174 : 112;
+      const drawBelow = o.y - r - 36 < topLimit;
+      const by = drawBelow ? r + 12 : -r - 34;
+
+      if (pop !== 1) {
+        ctx.translate(bx + tw / 2, by + bh / 2);
+        ctx.scale(pop, pop);
+        ctx.translate(-(bx + tw / 2), -(by + bh / 2));
+      }
+
+      drawRoundedRect(ctx, bx, by, tw, bh, 11);
+      ctx.fillStyle = st.bg;
       ctx.fill();
-      ctx.fillStyle = '#26173d';
+      ctx.strokeStyle = st.border;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      ctx.fillStyle = st.text;
       ctx.textAlign = 'center';
-      ctx.fillText(o.speech, 0, -r - 16);
+      ctx.fillText(label, bx + tw / 2, by + 15.5, tw - 12);
+      ctx.restore();
     }
 
     ctx.restore();
@@ -836,6 +938,21 @@ export class StageRenderer {
   drawSquad(ctx, engine) {
     const s = engine.state;
     const positions = engine.getFormationPositions();
+
+    // Chusi Competitive Spirit golden flame aura during boss fights after revival!
+    if (s.bossActive && s.gritRevives > 0) {
+      ctx.save();
+      const pulse = 0.55 + 0.35 * Math.sin(this.time * 10);
+      const rg = ctx.createRadialGradient(s.playerX, PLAYER_Y + 4, 8, s.playerX, PLAYER_Y + 4, 54);
+      rg.addColorStop(0, `rgba(255, 216, 59, ${0.42 * pulse})`);
+      rg.addColorStop(0.6, `rgba(255, 115, 36, ${0.26 * pulse})`);
+      rg.addColorStop(1, 'rgba(255, 115, 36, 0)');
+      ctx.fillStyle = rg;
+      ctx.beginPath();
+      ctx.arc(s.playerX, PLAYER_Y + 4, 54, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
 
     // Magnet aura ring
     if (s.magnetTimer > 0) {
@@ -973,10 +1090,11 @@ export class StageRenderer {
     const mins = Math.floor((s.bossElapsed || 0) / 60);
     const secs = String(Math.floor((s.bossElapsed || 0) % 60)).padStart(2, '0');
     const phaseTag = s.rivalTeamId ? `P${s.bossPhase}/3 · ${mins}:${secs} · ` : '';
+    const gritTag = s.gritRevives > 0 ? ` · 🔥승부욕×${s.gritRevives}` : '';
     ctx.font = '800 10.5px "Pretendard", sans-serif';
     ctx.textAlign = 'center';
     ctx.fillStyle = '#fff';
-    ctx.fillText(`${phaseTag}♥ ${Math.round(pct * 100)}% · ${s.bossTitle.slice(0, 20)}`, STAGE_W / 2, y + 18);
+    ctx.fillText(`${phaseTag}♥ ${Math.round(pct * 100)}% · ${s.bossTitle.slice(0, 16)}${gritTag}`, STAGE_W / 2, y + 18);
 
     // Live Audience Share Tug-of-War Bar during Rival Team Boss battles!
     if (s.rivalTeamId && RIVAL_TEAMS[s.rivalTeamId]) {
