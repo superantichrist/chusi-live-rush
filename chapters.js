@@ -104,9 +104,9 @@ export const CHAPTERS = Object.freeze([
     subtitle: '라이벌 팀 「네온☆블레이드」 카린 등장! 첫 오타 쟁탈 보스전!',
     venue: '홍대 사이버 클럽 · 대반 1차전',
     theme: { style: 'taiban', bgTop: '#0d1d38', bgBottom: '#1a3860', lane: 'rgba(0,212,255,0.18)', accent: '#00d4ff', neon: '#6366f1', floorGlow: 'rgba(0,212,255,0.28)' },
-    duration: 36, baseSpeed: 1.18, guestIdol: null, unlockIdol: null, rewardGoods: 'new_regime_poster',
+    duration: 16, baseSpeed: 1.18, guestIdol: null, unlockIdol: null, rewardGoods: 'new_regime_poster',
     spawn: { otakuInterval: 0.72, itemInterval: 2.6, hazardInterval: 2.65, otakuWeights: { oshi: 20, dd: 20, oshihen: 22, newbie: 14, mix: 14, uo_fan: 10 }, hazards: ['cable', 'howling'] },
-    boss: { title: '라이벌 보스! 네온☆블레이드 「카린」', subtitle: '오시헨 방랑 오타들을 뺏기지 말고 압도하라! 승리 시 영입/배웅 선택!', kind: 'rival_team', rivalTeamId: 'neon_blade', featuredBoss: 'karin', hp: 28 },
+    boss: { title: '라이벌 보스! 네온☆블레이드 「카린」', subtitle: '오시헨 방랑 오타들을 뺏기지 말고 압도하라! 승리 시 영입/배웅 선택!', kind: 'rival_team', rivalTeamId: 'neon_blade', featuredBoss: 'karin', targetSeconds: 48, difficulty: 1.0 },
     preStory: [
       { speaker: 'karin', text: '안녕, 말랑☆스타즈! 네온☆블레이드 카린이야. 너희 팬들이 우리 무대에 오시헨하지 않게 조심해~' },
       { speaker: 'chusi', text: '으악, 오시헨 방랑 오타들이 흔들리고 있어요! 우리도 질 수 없죠! 상성과 덱 조합으로 맞서요!' }
@@ -139,9 +139,9 @@ export const CHAPTERS = Object.freeze([
     subtitle: '카린과 레이나의 협공! 오타 점유율 줄다리기를 뚫어내라!',
     venue: '홍대 테크노 돔 · 2MAN LIVE',
     theme: { style: 'taiban', bgTop: '#0b1633', bgBottom: '#1c2f63', lane: 'rgba(99,102,241,0.2)', accent: '#6366f1', neon: '#00d4ff', floorGlow: 'rgba(99,102,241,0.3)' },
-    duration: 40, baseSpeed: 1.24, guestIdol: null, unlockIdol: null, rewardGoods: null,
+    duration: 16, baseSpeed: 1.24, guestIdol: null, unlockIdol: null, rewardGoods: null,
     spawn: { otakuInterval: 0.66, itemInterval: 2.5, hazardInterval: 2.45, otakuWeights: { oshi: 16, jijang: 16, oshihen: 20, camera: 18, dd: 18, uo_fan: 12 }, hazards: ['howling', 'barrier'] },
-    boss: { title: '라이벌 팀전! 네온☆블레이드 출격!', subtitle: '패배 시 오타 유출·멤버 이적 위기! 승리 시 영입 기회!', kind: 'rival_team', rivalTeamId: 'neon_blade', featuredBoss: 'karin', hp: 36 },
+    boss: { title: '라이벌 팀전! 네온☆블레이드 출격!', subtitle: '패배 시 오타 유출·멤버 이적 위기! 승리 시 영입 기회!', kind: 'rival_team', rivalTeamId: 'neon_blade', featuredBoss: 'karin', targetSeconds: 52, difficulty: 1.1 },
     preStory: [
       { speaker: 'reina', text: '흥, 소라를 데려갔다고 들었어. 과연 우리 네온☆블레이드의 정밀한 칼군무를 버틸 수 있을까?' },
       { speaker: 'karin', text: '이번엔 진심으로 갈게! 객석 점유율 승부 시작이야!' }
@@ -173,9 +173,9 @@ export const CHAPTERS = Object.freeze([
     subtitle: '네온☆블레이드 총력전! 리더 레이나의 마음을 흔들어 승부를 가리자!',
     venue: '홍대 메인 아레나 · 사이버 결전',
     theme: { style: 'mainhall', bgTop: '#081833', bgBottom: '#153a6e', lane: 'rgba(0,212,255,0.24)', accent: '#00d4ff', neon: '#ffd83b', floorGlow: 'rgba(0,212,255,0.34)' },
-    duration: 44, baseSpeed: 1.28, guestIdol: null, unlockIdol: null, rewardGoods: 'neon_victory_cheki',
+    duration: 16, baseSpeed: 1.28, guestIdol: null, unlockIdol: null, rewardGoods: 'neon_victory_cheki',
     spawn: { otakuInterval: 0.62, itemInterval: 2.4, hazardInterval: 2.35, otakuWeights: { oshihen: 24, dd: 20, camera: 16, mix: 16, cheki_whale: 12, uo_fan: 12 }, hazards: ['cable', 'howling', 'barrier'] },
-    boss: { title: 'ACT 2 보스! 네온☆블레이드 리더 「레이나」', subtitle: '사이버 쿨(COOL) 속성 보스! 열정(PASSION) 멤버가 상성 우위!', kind: 'rival_team', rivalTeamId: 'neon_blade', featuredBoss: 'reina', hp: 46 },
+    boss: { title: 'ACT 2 보스! 네온☆블레이드 리더 「레이나」', subtitle: '사이버 쿨(COOL) 속성 보스! 열정(PASSION) 멤버가 상성 우위!', kind: 'rival_team', rivalTeamId: 'neon_blade', featuredBoss: 'reina', targetSeconds: 56, difficulty: 1.2 },
     preStory: [
       { speaker: 'reina', text: '여기까지 올라온 건 인정해, 츄시. 하지만 홍대 지하돌 정점은 단 한 팀뿐이야!' },
       { speaker: 'chusi', text: '레이나 씨의 무대도 멋지지만, 우리 말랑☆스타즈의 진심은 절대 지지 않아요! 승부해요!!' }
@@ -210,9 +210,9 @@ export const CHAPTERS = Object.freeze([
     subtitle: '크림슨♥하츠 「루비」 난입! 오시헨 브레이커의 파동을 막아라!',
     venue: '성수 네온 언더그라운드 스테이지',
     theme: { style: 'taiban', bgTop: '#330c28', bgBottom: '#661449', lane: 'rgba(232,56,181,0.22)', accent: '#e838b5', neon: '#ffd83b', floorGlow: 'rgba(232,56,181,0.32)' },
-    duration: 40, baseSpeed: 1.3, guestIdol: null, unlockIdol: null, rewardGoods: null,
+    duration: 16, baseSpeed: 1.3, guestIdol: null, unlockIdol: null, rewardGoods: null,
     spawn: { otakuInterval: 0.62, itemInterval: 2.4, hazardInterval: 2.35, otakuWeights: { oshihen: 28, dd: 20, newbie: 18, mix: 16, camera: 8, uo_fan: 10 }, hazards: ['howling', 'barrier'] },
-    boss: { title: '라이벌 보스! 크림슨♥하츠 「루비」', subtitle: '오시헨 오타가 대거 몰려온다! 상성으로 역전하자!', kind: 'rival_team', rivalTeamId: 'crimson_hearts', featuredBoss: 'ruby', hp: 44 },
+    boss: { title: '라이벌 보스! 크림슨♥하츠 「루비」', subtitle: '오시헨 오타가 대거 몰려온다! 상성으로 역전하자!', kind: 'rival_team', rivalTeamId: 'crimson_hearts', featuredBoss: 'ruby', targetSeconds: 52, difficulty: 1.15 },
     preStory: [
       { speaker: 'ruby', text: '크림슨♥하츠 루비야~ 윙크 한 번이면 저기 흔들리는 오타들 전부 내 거지롱!' },
       { speaker: 'chusi', text: '안 돼요!! 우리 소중한 팬분들은 절대 못 뺏겨요! 츄시도 지지 않고 레스 폭격!!' }
@@ -244,9 +244,9 @@ export const CHAPTERS = Object.freeze([
     subtitle: '크림슨♥하츠 총공세! UO 장인들과 함께 화염 무대를 뚫어라!',
     venue: '성수 팩토리 홀 · 전야제',
     theme: { style: 'taiban', bgTop: '#360d14', bgBottom: '#6b1a24', lane: 'rgba(255,123,0,0.22)', accent: '#ff7b00', neon: '#ff2e55', floorGlow: 'rgba(255,123,0,0.34)' },
-    duration: 44, baseSpeed: 1.33, guestIdol: null, unlockIdol: null, rewardGoods: null,
+    duration: 16, baseSpeed: 1.33, guestIdol: null, unlockIdol: null, rewardGoods: null,
     spawn: { otakuInterval: 0.6, itemInterval: 2.3, hazardInterval: 2.25, otakuWeights: { mix: 22, uo_fan: 18, oshihen: 20, kogi: 16, cheki_whale: 12, camera: 12 }, hazards: ['cable', 'howling', 'barrier'] },
-    boss: { title: '라이벌 팀전! 크림슨♥하츠 「루비」 재격돌!', subtitle: '스칼렛 결전 직전! 상대 전력을 흔들어 놓자!', kind: 'rival_team', rivalTeamId: 'crimson_hearts', featuredBoss: 'ruby', hp: 52 },
+    boss: { title: '라이벌 팀전! 크림슨♥하츠 「루비」 재격돌!', subtitle: '스칼렛 결전 직전! 상대 전력을 흔들어 놓자!', kind: 'rival_team', rivalTeamId: 'crimson_hearts', featuredBoss: 'ruby', targetSeconds: 54, difficulty: 1.2 },
     preStory: [
       { speaker: 'scarlet', text: '전야제부터 분위기가 미쳤군! 루비, 쟤네 기선을 확실히 눌러놔!' },
       { speaker: 'coco', text: 'UO 대결이라면 나도 절대 안 져!! 주황빛 바다로 덮어버리자!!' }
@@ -261,9 +261,9 @@ export const CHAPTERS = Object.freeze([
     subtitle: '크림슨♥하츠 최종 결전! 열정(PASSION)의 폭풍을 넘어 승리를 쟁취하라!',
     venue: '성수 록 아레나 · 블레이즈 스테이지',
     theme: { style: 'mainhall', bgTop: '#330812', bgBottom: '#701224', lane: 'rgba(255,46,85,0.24)', accent: '#ff2e55', neon: '#ffd83b', floorGlow: 'rgba(255,46,85,0.36)' },
-    duration: 46, baseSpeed: 1.36, guestIdol: null, unlockIdol: null, rewardGoods: 'crimson_victory_cheki',
+    duration: 16, baseSpeed: 1.36, guestIdol: null, unlockIdol: null, rewardGoods: 'crimson_victory_cheki',
     spawn: { otakuInterval: 0.58, itemInterval: 2.3, hazardInterval: 2.2, otakuWeights: { oshihen: 22, mix: 20, uo_fan: 16, kogi: 16, camera: 14, cheki_whale: 12 }, hazards: ['cable', 'howling', 'barrier'] },
-    boss: { title: 'ACT 3 보스! 크림슨♥하츠 리더 「스칼렛」', subtitle: '열정(PASSION) 속성! 몽환(MYSTIC) 멤버로 상성 우위를 잡자!', kind: 'rival_team', rivalTeamId: 'crimson_hearts', featuredBoss: 'scarlet', hp: 60 },
+    boss: { title: 'ACT 3 보스! 크림슨♥하츠 리더 「스칼렛」', subtitle: '열정(PASSION) 속성! 몽환(MYSTIC) 멤버로 상성 우위를 잡자!', kind: 'rival_team', rivalTeamId: 'crimson_hearts', featuredBoss: 'scarlet', targetSeconds: 58, difficulty: 1.3 },
     preStory: [
       { speaker: 'scarlet', text: '드디어 맞붙는군, 말랑☆스타즈! 베리를 데려간 대가, 오늘 무대 화력으로 증명해 봐!' },
       { speaker: 'chusi', text: '우리 팀의 반짝임은 절대 꺼지지 않아요! 말랑☆스타즈, 전력으로 가요!!' }
@@ -298,9 +298,9 @@ export const CHAPTERS = Object.freeze([
     subtitle: '최강 몽환 제국 「이클립스✦문」의 수호자 노아와 정면 대결!',
     venue: '문라이트 돔 · 서브 아레나',
     theme: { style: 'festival', bgTop: '#170f38', bgBottom: '#331d6b', lane: 'rgba(157,78,221,0.24)', accent: '#9d4edd', neon: '#2ec4b6', floorGlow: 'rgba(157,78,221,0.34)' },
-    duration: 44, baseSpeed: 1.38, guestIdol: null, unlockIdol: null, rewardGoods: null,
+    duration: 16, baseSpeed: 1.38, guestIdol: null, unlockIdol: null, rewardGoods: null,
     spawn: { otakuInterval: 0.56, itemInterval: 2.25, hazardInterval: 2.15, otakuWeights: { oshihen: 22, overseas: 20, kogi: 18, camera: 16, cheki_whale: 12, uo_fan: 12 }, hazards: ['cable', 'howling', 'barrier'] },
-    boss: { title: '라이벌 보스! 이클립스✦문 「노아」', subtitle: '몽환(MYSTIC) 속성! 해피(SUN) 속성인 츄시가 상성 우위!', kind: 'rival_team', rivalTeamId: 'eclipse_moon', featuredBoss: 'noa', hp: 64 },
+    boss: { title: '라이벌 보스! 이클립스✦문 「노아」', subtitle: '몽환(MYSTIC) 속성! 해피(SUN) 속성인 츄시가 상성 우위!', kind: 'rival_team', rivalTeamId: 'eclipse_moon', featuredBoss: 'noa', targetSeconds: 56, difficulty: 1.25 },
     preStory: [
       { speaker: 'noa', text: '이클립스✦문의 노아예요. 세레나 님께 닿기 전에 먼저 제 문라이트 실드를 넘어보세요.' },
       { speaker: 'chusi', text: '몽환 속성엔 해피(SUN) 속성이 강하대요! 내 레몬빛 에너지로 정면 돌파할게요!!' }
@@ -315,9 +315,9 @@ export const CHAPTERS = Object.freeze([
     subtitle: '이클립스✦문 & 네온☆블레이드 연합 스테이지! 모든 오타 유형 총출동!',
     venue: '그랜드 문라이트 페스 · 8강전',
     theme: { style: 'mainhall', bgTop: '#101238', bgBottom: '#341e66', lane: 'rgba(0,212,255,0.22)', accent: '#9d4edd', neon: '#00d4ff', floorGlow: 'rgba(157,78,221,0.34)' },
-    duration: 46, baseSpeed: 1.4, guestIdol: null, unlockIdol: null, rewardGoods: null,
+    duration: 16, baseSpeed: 1.4, guestIdol: null, unlockIdol: null, rewardGoods: null,
     spawn: { otakuInterval: 0.55, itemInterval: 2.2, hazardInterval: 2.1, otakuWeights: { oshihen: 20, dd: 16, overseas: 18, kogi: 16, cheki_whale: 16, uo_fan: 14 }, hazards: ['cable', 'coffee', 'howling', 'barrier'] },
-    boss: { title: '연합 라이벌 보스! 「이클립스✦문」 정예전!', subtitle: '초고밀도 오타 쟁탈전! 시너지 덱으로 압도하라!', kind: 'rival_team', rivalTeamId: 'eclipse_moon', featuredBoss: 'noa', hp: 72 },
+    boss: { title: '연합 라이벌 보스! 「이클립스✦문」 정예전!', subtitle: '초고밀도 오타 쟁탈전! 시너지 덱으로 압도하라!', kind: 'rival_team', rivalTeamId: 'eclipse_moon', featuredBoss: 'noa', targetSeconds: 58, difficulty: 1.3 },
     preStory: [
       { speaker: 'serena', text: '기대 이상이구나, 말랑☆스타즈. 그렇다면 최정상급 합동 무대의 무게를 견뎌보아라.' },
       { speaker: 'miyu', text: '모두 지치지 않게 제가 힐링 앙코르로 지켜드릴게요! 끝까지 웃어요!' }
@@ -332,9 +332,9 @@ export const CHAPTERS = Object.freeze([
     subtitle: '지금까지 만난 모든 라이벌과 오타 12종이 한자리에 모이는 꿈의 준결승!',
     venue: '그랜드 아레나 · SEMI-FINAL',
     theme: { style: 'mainhall', bgTop: '#290d2e', bgBottom: '#591b4c', lane: 'rgba(255,216,59,0.24)', accent: '#ff6ba9', neon: '#ffd83b', floorGlow: 'rgba(255,107,169,0.36)' },
-    duration: 48, baseSpeed: 1.42, guestIdol: null, unlockIdol: null, rewardGoods: null,
+    duration: 16, baseSpeed: 1.42, guestIdol: null, unlockIdol: null, rewardGoods: null,
     spawn: { otakuInterval: 0.54, itemInterval: 2.15, hazardInterval: 2.05, otakuWeights: { oshihen: 18, overseas: 18, kogi: 16, cheki_whale: 16, camera: 14, uo_fan: 18 }, hazards: ['cable', 'howling', 'barrier'] },
-    boss: { title: '준결승 라이벌 보스! 크림슨·네온 연합 공세!', subtitle: '최강 화력으로 아레나 결승 티켓을 거머쥐자!', kind: 'rival_team', rivalTeamId: 'crimson_hearts', featuredBoss: 'scarlet', hp: 80 },
+    boss: { title: '준결승 라이벌 보스! 크림슨·네온 연합 공세!', subtitle: '최강 화력으로 아레나 결승 티켓을 거머쥐자!', kind: 'rival_team', rivalTeamId: 'crimson_hearts', featuredBoss: 'scarlet', targetSeconds: 60, difficulty: 1.35 },
     preStory: [
       { speaker: 'scarlet', text: '결승 문턱에서 다시 만났군! 온 힘을 다해 부딪쳐보자고, 츄시!!' },
       { speaker: 'chusi', text: '모두 함께 여기까지 왔어요! 최고의 신체제 덱으로 결승전 티켓을 따낼게요!!' }
@@ -349,9 +349,9 @@ export const CHAPTERS = Object.freeze([
     subtitle: '지하 2층 3명에서 시작된 기적의 끝! 만석 그랜드 아레나 왕좌를 차지하라!',
     venue: '그랜드 아레나 메인 돔 · FINAL CROWN',
     theme: { style: 'mainhall', bgTop: '#190830', bgBottom: '#4b1669', lane: 'rgba(255,216,59,0.28)', accent: '#ffd83b', neon: '#9d4edd', floorGlow: 'rgba(255,216,59,0.4)' },
-    duration: 50, baseSpeed: 1.45, guestIdol: null, unlockIdol: null, rewardGoods: 'eclipse_crown_cheki',
+    duration: 18, baseSpeed: 1.45, guestIdol: null, unlockIdol: null, rewardGoods: 'eclipse_crown_cheki',
     spawn: { otakuInterval: 0.52, itemInterval: 2.1, hazardInterval: 2.0, otakuWeights: { oshihen: 18, overseas: 18, kogi: 18, cheki_whale: 16, mix: 14, uo_fan: 16 }, hazards: ['cable', 'coffee', 'howling', 'barrier'] },
-    boss: { title: '최종 보스! 이클립스✦문 여제 「세레나」', subtitle: '몽환(MYSTIC) 최강 보스! 모든 동료와 UO로 전설을 완성하라!', kind: 'rival_team', rivalTeamId: 'eclipse_moon', featuredBoss: 'serena', hp: 96 },
+    boss: { title: '최종 보스! 이클립스✦문 여제 「세레나」', subtitle: '몽환(MYSTIC) 최강 보스! 모든 동료와 UO로 전설을 완성하라!', kind: 'rival_team', rivalTeamId: 'eclipse_moon', featuredBoss: 'serena', targetSeconds: 62, difficulty: 1.45 },
     preStory: [
       { speaker: 'serena', text: '홍대 지하 2층에서 시작해 여기까지 올라온 유일한 팀… 말랑☆스타즈.' },
       { speaker: 'serena', text: '오늘 밤 그랜드 아레나의 모든 킹블을 걸고, 진정한 지하돌의 정점을 가리자.' },

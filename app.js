@@ -155,6 +155,8 @@ function setScreen(next) {
   $('result-screen').hidden = next !== 'result';
   if (next !== 'play') {
     $('drag-hint').hidden = true;
+    const ticker = $('crowd-ticker');
+    if (ticker) ticker.hidden = true;
     audio?.stopBgm();
   }
   updateNewsBadge();
@@ -346,6 +348,15 @@ function onEngineEvent(ev) {
     sfx('join');
     const g = IDOLS[ev.idolId];
     addNews(`투어 깜짝 게스트 ${g.name}!`, `${g.origin} · 신체제·덱에서 정식 영입할 수 있어요!`);
+  }
+  if (ev.type === 'otaku_mood') {
+    const ticker = $('crowd-ticker');
+    if (ticker) {
+      ticker.hidden = false;
+      ticker.textContent = ev.line;
+      ticker.classList.toggle('mood-alert', ev.stage === 'tempted' || ev.stage === 'stolen');
+      ticker.classList.toggle('mood-good', ev.stage === 'rescued' || ev.stage === 'converted');
+    }
   }
   if (ev.type === 'boss') {
     sfx('boss');
@@ -684,8 +695,10 @@ function handleStageFail(ev) {
   persist();
 
   setScreen('result');
-  $('result-eyebrow').textContent = ev.rivalTeamId ? 'RIVAL BATTLE DEFEAT' : ev.kind === 'tour' ? 'TOUR ENCORE FINISHED' : 'CONDITION EMPTY';
-  $('result-title').textContent = ev.rivalTeamId ? `${RIVAL_TEAMS[ev.rivalTeamId].name}에게 패배…` : ev.kind === 'tour' ? `투어 웨이브 ${ev.waveIndex + 1}까지 열창!` : '잠깐 목이 쉬었어요! 다시 도전!';
+  $('result-eyebrow').textContent = ev.rivalTeamId ? (ev.reason === 'audience_lost' ? 'AUDIENCE SHARE LOST!' : 'RIVAL BATTLE DEFEAT') : ev.kind === 'tour' ? 'TOUR ENCORE FINISHED' : 'CONDITION EMPTY';
+  $('result-title').textContent = ev.rivalTeamId
+    ? (ev.reason === 'audience_lost' ? `${RIVAL_TEAMS[ev.rivalTeamId].name}에게 객석 완패…` : `${RIVAL_TEAMS[ev.rivalTeamId].name}에게 패배…`)
+    : ev.kind === 'tour' ? `투어 웨이브 ${ev.waveIndex + 1}까지 열창!` : '잠깐 목이 쉬었어요! 다시 도전!';
   $('result-img').src = IDOLS.chusi.sprite;
   $('result-grid').innerHTML = `
     <div class="stat-tile"><small>획득 점수</small><strong>${ev.score.toLocaleString('ko-KR')}</strong></div>

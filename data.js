@@ -429,6 +429,94 @@ export const OTAKU_TYPES = Object.freeze({
 
 export const OTAKU_IDS = Object.freeze(Object.keys(OTAKU_TYPES));
 
+// Live Otaku Emotional Arc (초기 → 동요/흔들림 → 라이벌 유혹 → 구출 → 완전 입덕 → 오시헨 뺏김)
+export const OTAKU_MOODS = Object.freeze({
+  oshi: {
+    init: ['💛 오늘도 최전열!', '💛 츄시만 보러 왔어'],
+    wavering: ['💛 더 가까이 와줘!'],
+    tempted: ['😰 잠깐, 저쪽 조명 뭐야?!'],
+    rescued: ['😤 역시 내 오시는 츄시뿐!!'],
+    converted: ['😍 평생 노랑 킹블!!', '😍 츄시 최고야!!']
+  },
+  jijang: {
+    init: ['😑 신인인가… 팔짱', '😑 별로 기대 안 함'],
+    wavering: ['😳 어…? 눈 마주쳤어!', '😳 심장 왜 뛰지…?'],
+    tempted: ['😰 라이벌이 더 잘하는 듯?'],
+    rescued: ['😤 아니야, 진심이 느껴졌어!'],
+    converted: ['😍 입덕 완료!! 킹블 사야지!', '😍 오늘부터 츄시오시!!']
+  },
+  dd: {
+    init: ['🤔 오늘 무슨 색 켜지?', '🤔 다 예뻐서 고민 중'],
+    wavering: ['💓 잠깐, 노랑이 제일 빛나!'],
+    tempted: ['😰 저쪽 팀 색으로 바꿀까?'],
+    rescued: ['😤 오시변 취소! 여기 고정!!'],
+    converted: ['😍 오늘은 말랑☆스타즈 고정!', '😍 저격 레스 심쿵!!']
+  },
+  oshihen: {
+    init: ['👀 저쪽 팀도 예쁜데…', '👀 어디로 갈아탈까?'],
+    wavering: ['💓 앗, 방금 윙크에 흔들려!'],
+    tempted: ['😰 라이벌 카리스마 미쳤다…!'],
+    rescued: ['😤 맘 정했어! 말랑으로 오시헨!'],
+    converted: ['😍 오시헨 완료! 여기 뼈 묻는다!', '😍 이 팀이 진짜였어!!']
+  },
+  cheki_whale: {
+    init: ['💳 지갑 열 가치 있나?', '💳 누구 체키 찍을까'],
+    wavering: ['🤩 지갑이 저절로 열리는데?!', '🤩 전 멤버 투샷 각이다!'],
+    tempted: ['😰 라이벌 굿즈가 탐나네…'],
+    rescued: ['😤 한도 해제! 말랑에 올인!!'],
+    converted: ['😍 체키 10장 결제 완료!!', '😍 오늘 굿즈 싹쓸이!!']
+  },
+  camera: {
+    init: ['📸 각도 잡는 중…', '📸 언제 윙크하지?'],
+    wavering: ['⚡ 지금이다!! 셔터 연사!!'],
+    tempted: ['😰 라이벌 쪽 구도가 좋은데?'],
+    rescued: ['😤 최고의 컷은 역시 츄시야!!'],
+    converted: ['😍 레전드 직캠 10만 뷰 각!!', '😍 보정 없이 원본 저장!!']
+  },
+  newbie: {
+    init: ['😮 지하돌 처음 와봐요!', '😮 와 소리 진짜 크다!'],
+    wavering: ['💓 우와 나한테 손 흔들었어!'],
+    tempted: ['😰 저쪽 언니가 부르는데…?'],
+    rescued: ['😤 첫 입덕은 역시 여기로!!'],
+    converted: ['😍 첫 공연에 완전 입덕!!', '😍 다음 라이브 또 올게요!!']
+  },
+  kogi: {
+    init: ['🧐 1기 초심 있나 보자', '🧐 라이브 실력 채점 중…'],
+    wavering: ['😲 오… 실력이 엄청 늘었네?', '😲 이 텐션, 진짜다…!'],
+    tempted: ['😰 라이벌도 만만치 않군…'],
+    rescued: ['😤 그래, 이 맛에 덕질하지!!'],
+    converted: ['😍 합격!! 평생 충성한다!!', '😍 역대급 전설 무대 인정!!']
+  },
+  overseas: {
+    init: ['✈️ SEOUL LIVE CHECK!', '✈️ WHO IS CENTER?'],
+    wavering: ['💓 OMG SO CUTE!!'],
+    tempted: ['😰 RIVAL TEAM COOL TOO…'],
+    rescued: ['😤 CHUSI NUMBER ONE!!'],
+    converted: ['😍 BEST K-IDOL EVER!!', '😍 FLYING AGAIN NEXT MONTH!!']
+  },
+  mix: {
+    init: ['🔥 목 푸는 중… 아아!', '🔥 콜 넣을 준비 완료!'],
+    wavering: ['🔥 슬슬 터뜨려볼까!!'],
+    tempted: ['😰 라이벌 쪽 비트가 센데?'],
+    rescued: ['😤 우리 팀 콜이 제일 크다!!'],
+    converted: ['😍 타이가! 파이어! 사이바!!']
+  },
+  uo_fan: {
+    init: ['🧡 UO 꺾을 각 재는 중…'],
+    wavering: ['🧡 지금 꺾을까?! 두근두근!'],
+    tempted: ['😰 저쪽 클라이맥스인가?!'],
+    rescued: ['😤 지금이 진짜 클라이맥스!!'],
+    converted: ['😍 UO 빠직!! 오렌지 바다!!']
+  },
+  frontrow: {
+    init: ['👑 최전열 사수 완료!'],
+    wavering: ['💓 심장이 터질 것 같아!'],
+    tempted: ['😰 밀리면 안 돼!'],
+    rescued: ['😤 최전열은 내 거다!!'],
+    converted: ['😍 오늘 레전드! 체키 10장!!']
+  }
+});
+
 export const ITEM_TYPES = Object.freeze({
   kingblade: { id: 'kingblade', name: '노랑 킹블레이드', short: '킹블 UP', color: '#ffd83b', accent: '#fff9c4', sound: '딸깍! 반짝!', desc: '레스 발사 단계를 Lv.1 싱글 → Lv.4 레인보우 킹블까지 강화합니다.' },
   uo: { id: 'uo', name: '울트라 오렌지 (UO)', short: 'UO 버스트!', color: '#ff7b00', accent: '#ffd8a8', sound: '빠직! 화르륵!', desc: '3.8초간 주황빛 초고속 무적 돌진 + 장애물 파괴 + 보스전 점유율 급상승!' },

@@ -143,7 +143,8 @@ export function getTourWave(waveIndex, run) {
       kind: 'rival_team',
       rivalTeamId,
       featuredBoss: rivalTeam.leader,
-      hp: 26 + idx * 5
+      targetSeconds: 46 + Math.min(14, idx * 2),
+      difficulty: 1.05 + Math.min(0.45, idx * 0.05)
     };
   } else if (isBossWave) {
     boss = {

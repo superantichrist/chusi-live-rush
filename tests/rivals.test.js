@@ -102,3 +102,46 @@ test('rival team boss spawns real rival idol bosses and updates live audience sh
   assert.equal(bosses[1].bossIdolId, 'karin');
   assert.ok(engine.state.audienceShare >= 50, 'Passion deck starts with affinity advantage against Cool Neon Blade');
 });
+
+test('CH.6 boss dynamically scales to maxed Lv.4 4-idol squad (cannot be 1-second melted) and supports 3 phases + audience loss + otaku mood shifts', () => {
+  const events = [];
+  const engine = new LiveRushEngine(e => events.push(e));
+  engine.startStory(5, ['chusi', 'sora', 'berry', 'coco'], undefined, {
+    rivalRosters: { neon_blade: ['reina', 'karin'] }
+  }); // CH.6!
+  engine.state.kingbladeLv = 4;
+  engine.spawnBossWave(engine.state.stageConfig.boss);
+
+  // Verify dynamic HP is high enough that 6 seconds of full Lv.4 firing cannot insta-kill the boss!
+  assert.ok(engine.state.bossMaxHp >= 1000, `expected dynamically scaled boss HP >= 1000, got ${engine.state.bossMaxHp}`);
+  for (let i = 0; i < 180; i++) {
+    engine.state.hp = 3; // simulate dodging during DPS check
+    engine.state.audienceShare = 55;
+    engine.step(0.033);
+  }
+  assert.equal(engine.state.bossActive, true, 'CH.6 boss must survive well past 6 seconds even against maxed Lv.4 squad');
+  assert.ok(engine.state.bossHp > engine.state.bossMaxHp * 0.45, 'boss pacing targets ~50-60s fight');
+
+  // Verify Phase 2 & Phase 3 transitions fire cleanly
+  const bosses = engine.state.otakus.filter(o => o.isBoss);
+  bosses.forEach(b => { b.hp = b.maxHp * 0.5; });
+  engine.state.bossHp = engine.state.bossMaxHp * 0.5;
+  engine.checkBossPhaseTransitions();
+  assert.equal(engine.state.bossPhase, 2);
+
+  bosses.forEach(b => { b.hp = b.maxHp * 0.25; });
+  engine.state.bossHp = engine.state.bossMaxHp * 0.25;
+  engine.checkBossPhaseTransitions();
+  assert.equal(engine.state.bossPhase, 3);
+
+  // Verify otaku emotional shift events fire (init -> wavering -> tempted -> rescued)
+  const moodEvents = events.filter(e => e.type === 'otaku_mood');
+  assert.ok(moodEvents.length > 0, 'otaku mood shifts emit live events');
+
+  // Verify audience share dropping to 0% triggers rival boss defeat!
+  engine.state.audienceShare = 0.01;
+  engine.state.rivalAdvantage = 0.85;
+  engine.step(0.05);
+  assert.equal(engine.state.mode, 'fail');
+  assert.ok(events.some(e => e.type === 'stage_fail' && e.reason === 'audience_lost'));
+});

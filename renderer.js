@@ -582,6 +582,30 @@ export class StageRenderer {
       }
     }
 
+    // Tempted otaku urgent warning ring + countdown arc!
+    if (o.mood === 'tempted' && !o.converted) {
+      const ratio = Math.max(0, Math.min(1, (o.temptTimer || 0) / 2.4));
+      ctx.save();
+      ctx.strokeStyle = '#ff2e88';
+      ctx.lineWidth = 3.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, r + 9, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio);
+      ctx.stroke();
+      ctx.font = '900 10px "Pretendard", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#ff6ba9';
+      ctx.fillText('😰 흔들림! 레스 구출!', 0, -r - 36);
+      ctx.restore();
+    } else if (o.mood === 'wavering' && !o.converted) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255, 216, 59, 0.78)';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(0, 0, r + 6, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     // Oshihen wandering fan indicator
     if (o.type === 'oshihen' && !o.converted) {
       ctx.strokeStyle = '#f472b6';
@@ -930,12 +954,12 @@ export class StageRenderer {
     const pct = Math.max(0, Math.min(1, 1 - s.bossHp / Math.max(1, s.bossMaxHp)));
     const w = STAGE_W - 64;
     const x = 32;
-    const y = 104;
+    const y = 116;
     ctx.save();
     drawRoundedRect(ctx, x, y, w, 28, 14);
-    ctx.fillStyle = 'rgba(20, 12, 38, 0.82)';
+    ctx.fillStyle = 'rgba(20, 12, 38, 0.85)';
     ctx.fill();
-    ctx.strokeStyle = '#ff6ba9';
+    ctx.strokeStyle = s.bossPhase === 3 ? '#ff4769' : s.bossPhase === 2 ? '#ff8a2b' : '#ff6ba9';
     ctx.lineWidth = 2;
     ctx.stroke();
 
@@ -946,21 +970,24 @@ export class StageRenderer {
     ctx.fillStyle = g;
     ctx.fill();
 
-    ctx.font = '800 11px "Pretendard", sans-serif';
+    const mins = Math.floor((s.bossElapsed || 0) / 60);
+    const secs = String(Math.floor((s.bossElapsed || 0) % 60)).padStart(2, '0');
+    const phaseTag = s.rivalTeamId ? `P${s.bossPhase}/3 · ${mins}:${secs} · ` : '';
+    ctx.font = '800 10.5px "Pretendard", sans-serif';
     ctx.textAlign = 'center';
     ctx.fillStyle = '#fff';
-    ctx.fillText(`♥ 입덕 게이지 ${Math.round(pct * 100)}% · ${s.bossTitle}`, STAGE_W / 2, y + 18);
+    ctx.fillText(`${phaseTag}♥ ${Math.round(pct * 100)}% · ${s.bossTitle.slice(0, 20)}`, STAGE_W / 2, y + 18);
 
     // Live Audience Share Tug-of-War Bar during Rival Team Boss battles!
     if (s.rivalTeamId && RIVAL_TEAMS[s.rivalTeamId]) {
       const team = RIVAL_TEAMS[s.rivalTeamId];
-      const share = Math.max(5, Math.min(95, Math.round(s.audienceShare)));
+      const share = Math.max(0, Math.min(100, Math.round(s.audienceShare)));
       const ty = y + 32;
       drawRoundedRect(ctx, x, ty, w, 18, 9);
       ctx.fillStyle = team.color;
       ctx.fill();
       drawRoundedRect(ctx, x, ty, w * (share / 100), 18, 9);
-      ctx.fillStyle = '#ffd83b';
+      ctx.fillStyle = share <= 25 ? '#ff4769' : '#ffd83b';
       ctx.fill();
       ctx.font = '900 10px "Pretendard", sans-serif';
       ctx.fillStyle = '#180d2e';
