@@ -1,4 +1,4 @@
-import { IDOLS, IDOL_IDS, ITEM_TYPES, HAZARD_TYPES } from './data.js';
+import { IDOLS, IDOL_IDS, ITEM_TYPES, HAZARD_TYPES, RIVAL_TEAMS, AFFINITIES } from './data.js';
 import { STAGE_W, STAGE_H, PLAYER_Y, DD_COLORS } from './engine.js';
 
 function drawHeart(ctx, x, y, size, color, stroke = null) {
@@ -169,6 +169,16 @@ export class StageRenderer {
       ctx.lineWidth = 5;
       ctx.beginPath();
       ctx.arc(s.playerX, PLAYER_Y, 34 + prog * 180, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+    if (s.serenaBeamFlash > 0) {
+      const prog = 1 - s.serenaBeamFlash / 0.75;
+      ctx.save();
+      ctx.strokeStyle = `rgba(157, 78, 221, ${(1 - prog) * 0.9})`;
+      ctx.lineWidth = 9;
+      ctx.beginPath();
+      ctx.arc(s.playerX, PLAYER_Y, 30 + prog * 400, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
     }
@@ -383,6 +393,17 @@ export class StageRenderer {
       ctx.textAlign = 'center';
       ctx.fillStyle = '#fff';
       ctx.fillText('🔊 삐— 하우링!', 0, 4);
+    } else if (h.type === 'rival_wave') {
+      drawRoundedRect(ctx, -hw, -hh, h.width, h.height, 12);
+      ctx.fillStyle = 'rgba(232, 56, 181, 0.38)';
+      ctx.fill();
+      ctx.strokeStyle = h.color || '#e838b5';
+      ctx.lineWidth = 2.6;
+      ctx.stroke();
+      ctx.font = '900 11px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#fff';
+      ctx.fillText('⚡ 오시헨 유혹!', 0, 4);
     } else {
       // Staff barrier
       drawRoundedRect(ctx, -hw, -hh, h.width, h.height, 8);
@@ -496,6 +517,82 @@ export class StageRenderer {
     const r = o.radius;
     const sway = Math.sin(this.time * 9 + o.wavePhase) * 0.28;
 
+    // Rival Idol Boss rendered with actual 3D Chibi Idol Sprite!!
+    if (o.bossIdolId && IDOLS[o.bossIdolId]) {
+      const idol = IDOLS[o.bossIdolId];
+      const aff = AFFINITIES[idol.affinity] || AFFINITIES.cool;
+      const team = RIVAL_TEAMS[s.rivalTeamId];
+      // Glowing rival halo
+      ctx.fillStyle = idol.color;
+      ctx.globalAlpha = 0.26;
+      ctx.beginPath();
+      ctx.arc(0, 0, r + 10, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = team?.color || idol.color;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, 0, r + 4, 0, Math.PI * 2);
+      ctx.stroke();
+
+      const img = this.sprites[o.bossIdolId];
+      if (img && img.complete && img.naturalWidth > 0) {
+        const dh = 92;
+        const dw = dh * (img.naturalWidth / img.naturalHeight);
+        ctx.drawImage(img, -dw / 2, -dh / 2 - 4, dw, dh);
+      }
+      // Name + affinity badge
+      ctx.font = '900 11px "Pretendard", sans-serif';
+      ctx.textAlign = 'center';
+      drawRoundedRect(ctx, -46, r + 2, 92, 18, 9);
+      ctx.fillStyle = 'rgba(18, 10, 34, 0.9)';
+      ctx.fill();
+      ctx.strokeStyle = idol.color;
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+      ctx.fillStyle = idol.color;
+      ctx.fillText(`${aff.icon} ${idol.name}`, 0, r + 15);
+
+      if (o.speech) {
+        ctx.font = '800 11px "Pretendard", sans-serif';
+        const tw = ctx.measureText(o.speech).width + 14;
+        drawRoundedRect(ctx, -tw / 2, -r - 30, tw, 20, 10);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
+        ctx.fill();
+        ctx.fillStyle = '#24143a';
+        ctx.fillText(o.speech, 0, -r - 16);
+      }
+      ctx.restore();
+      return;
+    }
+
+    // Camera (찍덕) DSLR focus ring indicator!
+    if (o.type === 'camera' && !o.converted) {
+      const focused = Math.sin((o.focusPhase || 0) * 4.5) > 0.35;
+      ctx.strokeStyle = focused ? '#38bdf8' : 'rgba(148, 163, 184, 0.45)';
+      ctx.lineWidth = focused ? 3.2 : 1.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, r + (focused ? 8 : 4), 0, Math.PI * 2);
+      ctx.stroke();
+      if (focused) {
+        ctx.font = '900 10px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillText('📸 초점 ON!', 0, -r - 9);
+      }
+    }
+
+    // Oshihen wandering fan indicator
+    if (o.type === 'oshihen' && !o.converted) {
+      ctx.strokeStyle = '#f472b6';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.arc(0, 0, r + 5, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
     // DD color-match ring indicator!
     let stickColor = '#ffd83b';
     if (o.type === 'dd') {
@@ -534,7 +631,13 @@ export class StageRenderer {
       dd: '#53437a',
       mix: '#e04f3e',
       uo_fan: '#ff881a',
-      frontrow: '#ff4f8b'
+      frontrow: '#ff4f8b',
+      oshihen: '#7c2d6e',
+      cheki_whale: '#43255e',
+      camera: '#1e3a5f',
+      newbie: '#2f6f52',
+      kogi: '#2b1b47',
+      overseas: '#9f1239'
     };
     ctx.fillStyle = shirtMap[o.type] || '#4b5563';
     ctx.beginPath();
@@ -847,6 +950,22 @@ export class StageRenderer {
     ctx.textAlign = 'center';
     ctx.fillStyle = '#fff';
     ctx.fillText(`♥ 입덕 게이지 ${Math.round(pct * 100)}% · ${s.bossTitle}`, STAGE_W / 2, y + 18);
+
+    // Live Audience Share Tug-of-War Bar during Rival Team Boss battles!
+    if (s.rivalTeamId && RIVAL_TEAMS[s.rivalTeamId]) {
+      const team = RIVAL_TEAMS[s.rivalTeamId];
+      const share = Math.max(5, Math.min(95, Math.round(s.audienceShare)));
+      const ty = y + 32;
+      drawRoundedRect(ctx, x, ty, w, 18, 9);
+      ctx.fillStyle = team.color;
+      ctx.fill();
+      drawRoundedRect(ctx, x, ty, w * (share / 100), 18, 9);
+      ctx.fillStyle = '#ffd83b';
+      ctx.fill();
+      ctx.font = '900 10px "Pretendard", sans-serif';
+      ctx.fillStyle = '#180d2e';
+      ctx.fillText(`말랑 ${share}%  ⚔️  ${100 - share}% ${team.name}`, STAGE_W / 2, ty + 13);
+    }
     ctx.restore();
   }
 

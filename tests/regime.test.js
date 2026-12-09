@@ -46,7 +46,7 @@ test('v1 -> v2 migration preserves 160,000-point player save with zero data loss
 
   const { save, migratedFromV1, grantedTickets } = migrateAndNormalizeSave(legacyV1Save, '2026-12-08');
   assert.equal(migratedFromV1, true);
-  assert.equal(save.version, 2);
+  assert.equal(save.version, 3);
   assert.equal(save.bestScore, 162400);
   assert.equal(save.bestFans, 840);
   assert.equal(save.bestTourWave, 9);

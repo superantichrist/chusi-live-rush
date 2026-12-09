@@ -2,11 +2,15 @@ import {
   IDOLS,
   IDOL_IDS,
   NEW_GEN_IDS,
+  RIVAL_IDOL_IDS,
+  RIVAL_TEAMS,
+  RIVAL_TEAM_IDS,
   OTAKU_IDS,
   ITEM_IDS,
   GOODS_COLLECTION,
   CHAPTERS,
-  evaluateSynergies
+  evaluateSynergies,
+  deckAdvantageAgainst
 } from './data.js';
 import { localDateKey } from './journey.js';
 
@@ -15,20 +19,37 @@ export const SAVE_KEY = 'chusi.liverush.v1';
 export function defaultMemberStates() {
   const states = {};
   for (const id of IDOL_IDS) {
+    const isRival = RIVAL_IDOL_IDS.includes(id);
     states[id] = {
-      status: id === 'chusi' ? 'active' : 'locked',
+      status: id === 'chusi' ? 'active' : isRival ? 'rival' : 'locked',
       appearances: 0,
       comebackRuns: 0,
-      graduatedOnce: false
+      graduatedOnce: false,
+      goodwill: isRival ? 15 : 30,
+      rivalTeamId: isRival ? IDOLS[id].team : null
     };
   }
   return states;
 }
 
+export function defaultRivalTeams() {
+  const teams = {};
+  for (const tid of RIVAL_TEAM_IDS) {
+    teams[tid] = {
+      members: [...RIVAL_TEAMS[tid].defaultMembers],
+      winsAgainstUs: 0,
+      lossesAgainstUs: 0,
+      fansStolen: 0
+    };
+  }
+  return teams;
+}
+
 export function defaultSave() {
   return {
-    version: 2,
+    version: 3,
     v2Migrated: true,
+    v3Migrated: true,
     settings: { sound: true, bgm: true, volume: 0.55, haptics: true },
     unlockedIdols: ['chusi'],
     selectedSquad: ['chusi'],
@@ -44,22 +65,24 @@ export function defaultSave() {
     news: [],
     unread: 0,
     daily: null,
-    // New Regime (신체제) v2 state
+    // v2 New Regime state
     scoutTickets: 2,
     chekiTicketProgress: 0,
     scoreMilestoneStep: 0,
     regimeNumber: 1,
     memberStates: defaultMemberStates(),
     releaseBoostReady: false,
-    regimeHistory: []
+    regimeHistory: [],
+    // v3 Rival Teams & Sangokushi Diplomacy state
+    rivalTeams: defaultRivalTeams()
   };
 }
 
-// Non-destructive v1 -> v2 migration that preserves 100% of existing player records!
+// Lossless v1 / v2 -> v3 migration preserving 100% of existing player records!
 export function migrateAndNormalizeSave(raw, todayKey = localDateKey()) {
   const base = defaultSave();
-  if (!raw || typeof raw !== 'object' || ![1, 2].includes(raw.version)) {
-    return { save: base, migratedFromV1: false, grantedTickets: 0 };
+  if (!raw || typeof raw !== 'object' || ![1, 2, 3].includes(raw.version)) {
+    return { save: base, migratedFromV1: false, migratedToV3: false, grantedTickets: 0 };
   }
 
   for (const k of ['sound', 'bgm', 'haptics']) {
@@ -92,25 +115,43 @@ export function migrateAndNormalizeSave(raw, todayKey = localDateKey()) {
     base.daily = raw.daily;
   }
 
-  // Restore or initialize memberStates cleanly from unlockedIdols
-  const validStatuses = ['locked', 'active', 'hiatus', 'graduated', 'transferred', 'released'];
+  const validStatuses = ['locked', 'rival', 'active', 'hiatus', 'graduated', 'transferred', 'released'];
   const states = defaultMemberStates();
   for (const id of IDOL_IDS) {
     const src = raw.memberStates?.[id];
+    const isRival = RIVAL_IDOL_IDS.includes(id);
     if (src && validStatuses.includes(src.status)) {
       states[id] = {
         status: id === 'chusi' ? 'active' : src.status,
         appearances: Math.max(0, Math.floor(Number(src.appearances) || 0)),
         comebackRuns: Math.max(0, Math.floor(Number(src.comebackRuns) || 0)),
-        graduatedOnce: Boolean(src.graduatedOnce || src.status === 'graduated')
+        graduatedOnce: Boolean(src.graduatedOnce || src.status === 'graduated'),
+        goodwill: Number.isFinite(src.goodwill) ? Math.max(0, Math.min(100, Math.floor(src.goodwill))) : (isRival ? 15 : 30),
+        rivalTeamId: src.rivalTeamId && RIVAL_TEAM_IDS.includes(src.rivalTeamId) ? src.rivalTeamId : (src.status === 'rival' ? IDOLS[id].team : null)
       };
     } else if (base.unlockedIdols.includes(id)) {
       states[id].status = 'active';
+      states[id].rivalTeamId = null;
     }
   }
   base.memberStates = states;
 
-  // Keep selectedSquad restricted to currently active members + leader Chusi
+  // Restore or sync Rival Teams rosters cleanly
+  const rTeams = defaultRivalTeams();
+  if (raw.rivalTeams && typeof raw.rivalTeams === 'object') {
+    for (const tid of RIVAL_TEAM_IDS) {
+      const src = raw.rivalTeams[tid];
+      if (!src) continue;
+      rTeams[tid] = {
+        members: Array.isArray(src.members) ? [...new Set(src.members.filter(id => IDOL_IDS.includes(id) && id !== 'chusi'))] : [...RIVAL_TEAMS[tid].defaultMembers],
+        winsAgainstUs: Math.max(0, Math.floor(Number(src.winsAgainstUs) || 0)),
+        lossesAgainstUs: Math.max(0, Math.floor(Number(src.lossesAgainstUs) || 0)),
+        fansStolen: Math.max(0, Math.floor(Number(src.fansStolen) || 0))
+      };
+    }
+  }
+  base.rivalTeams = rTeams;
+
   if (Array.isArray(raw.selectedSquad)) {
     base.selectedSquad = [
       ...new Set(['chusi', ...raw.selectedSquad.filter(id => IDOL_IDS.includes(id) && states[id]?.status === 'active')])
@@ -124,11 +165,11 @@ export function migrateAndNormalizeSave(raw, todayKey = localDateKey()) {
   if (Array.isArray(raw.regimeHistory)) base.regimeHistory = raw.regimeHistory.slice(0, 30);
 
   let migratedFromV1 = false;
+  let migratedToV3 = false;
   let grantedTickets = 0;
 
   if (raw.version === 1 || !raw.v2Migrated) {
     migratedFromV1 = true;
-    // Retroactively grant Scout Tickets based on existing player achievements (e.g. 160,000 pts -> 10+ tickets!)
     const scoreSteps = Math.floor(base.bestScore / 15000);
     const chekiBonus = Math.floor(base.totalCheki / 5);
     const progressBonus = base.clearedChapters.length + base.bestTourWave;
@@ -142,7 +183,7 @@ export function migrateAndNormalizeSave(raw, todayKey = localDateKey()) {
     }
     base.news.unshift({
       title: '신체제(新体制) 업데이트 완료!',
-      detail: `기존 기록 유지 · 신규 멤버 5명 추가 · 스카우트 티켓 ${grantedTickets}장 소급 지급!`,
+      detail: `기존 기록 유지 · 스카우트 티켓 ${grantedTickets}장 소급 지급!`,
       date: todayKey
     });
     base.unread = Math.min(99, base.unread + 1);
@@ -155,10 +196,21 @@ export function migrateAndNormalizeSave(raw, todayKey = localDateKey()) {
     base.scoutTickets = Number.isFinite(raw.scoutTickets) ? Math.max(0, Math.floor(raw.scoutTickets)) : 2;
   }
 
-  base.version = 2;
+  if (raw.version < 3 || !raw.v3Migrated) {
+    migratedToV3 = true;
+    base.news.unshift({
+      title: '20챕터 & 3대 라이벌 팀 보스전 개막!',
+      detail: '오타 12종 · 속성 상성 · 라이벌 팀 보스전 승리 시 영입/배웅(삼국지식 처우) 시스템이 추가됐어요!',
+      date: todayKey
+    });
+    base.unread = Math.min(99, base.unread + 1);
+  }
+
+  base.version = 3;
   base.v2Migrated = true;
+  base.v3Migrated = true;
   syncUnlockedList(base);
-  return { save: base, migratedFromV1, grantedTickets };
+  return { save: base, migratedFromV1, migratedToV3, grantedTickets };
 }
 
 export function syncUnlockedList(save) {
@@ -198,47 +250,64 @@ export function recruitCostFor(save, idolId) {
   const st = save.memberStates[idolId];
   if (!idol || !st) return 99;
   if (st.status === 'locked') return idol.recruitCost;
-  // Re-recruiting a graduated / transferred / released member costs just 1 ticket!
   if (['graduated', 'transferred', 'released'].includes(st.status)) return 1;
   return 0;
 }
 
-export function recruitMember(save, idolId, dateKey = localDateKey()) {
+export function recruitMember(save, idolId, dateKey = localDateKey(), free = false) {
   const idol = IDOLS[idolId];
   const st = save.memberStates[idolId];
   if (!idol || !st || idolId === 'chusi') return { ok: false, reason: '잘못된 멤버예요.' };
   if (st.status === 'active') return { ok: false, reason: '이미 현역 활동 중인 멤버예요.' };
   if (st.status === 'hiatus') return resumeFromHiatus(save, idolId, dateKey);
 
-  const cost = recruitCostFor(save, idolId);
+  const cost = free ? 0 : recruitCostFor(save, idolId);
+  if (!free && st.status === 'rival') {
+    return { ok: false, reason: '라이벌 팀 소속 멤버는 보스전에서 승리한 뒤 영입 제의를 해야 해요!' };
+  }
   if (save.scoutTickets < cost) {
     return { ok: false, reason: `스카우트 티켓이 ${cost}장 필요해요. (보유 ${save.scoutTickets}장)` };
   }
 
   const prevStatus = st.status;
+  const prevRivalTeam = st.rivalTeamId;
   save.scoutTickets -= cost;
   st.status = 'active';
+  st.rivalTeamId = null;
+  st.goodwill = Math.min(100, (st.goodwill || 20) + 20);
   if (prevStatus === 'graduated') st.comebackRuns = Math.max(st.comebackRuns, 2);
   save.regimeNumber++;
+
+  // Remove from any rival team roster if recruited from a rival!
+  if (prevRivalTeam && save.rivalTeams?.[prevRivalTeam]) {
+    save.rivalTeams[prevRivalTeam].members = save.rivalTeams[prevRivalTeam].members.filter(x => x !== idolId);
+  }
+  for (const tid of RIVAL_TEAM_IDS) {
+    if (save.rivalTeams?.[tid]) {
+      save.rivalTeams[tid].members = save.rivalTeams[tid].members.filter(x => x !== idolId);
+    }
+  }
 
   if (save.selectedSquad.length < 4 && !save.selectedSquad.includes(idolId)) {
     save.selectedSquad.push(idolId);
   }
   syncUnlockedList(save);
 
-  if (NEW_GEN_IDS.includes(idolId) && !save.foundGoods.includes('new_regime_poster')) {
+  if ((NEW_GEN_IDS.includes(idolId) || RIVAL_IDOL_IDS.includes(idolId)) && !save.foundGoods.includes('new_regime_poster')) {
     save.foundGoods.push('new_regime_poster');
   }
 
-  const verb = prevStatus === 'graduated'
-    ? '앙코르 복귀'
-    : prevStatus === 'transferred'
-      ? '재이적 영입'
-      : prevStatus === 'released'
-        ? '재데뷔 영입'
-        : idol.recruitType === 'transfer'
-          ? '전격 이적 영입'
-          : '신멤버 영입';
+  const verb = prevStatus === 'rival'
+    ? '라이벌 전격 영입'
+    : prevStatus === 'graduated'
+      ? '앙코르 복귀'
+      : prevStatus === 'transferred'
+        ? '재이적 영입'
+        : prevStatus === 'released'
+          ? '재데뷔 영입'
+          : idol.recruitType === 'transfer'
+            ? '전격 이적 영입'
+            : '신멤버 영입';
 
   const msg = `제${save.regimeNumber}체제 출범! ${idol.name} ${verb}!`;
   pushRegimeLog(save, verb, msg, dateKey);
@@ -297,15 +366,29 @@ export function graduateMember(save, idolId, dateKey = localDateKey()) {
   return { ok: true, message: msg, firstTime };
 }
 
-export function transferOutMember(save, idolId, dateKey = localDateKey()) {
+export function transferOutMember(save, idolId, dateKey = localDateKey(), targetRivalTeamId = null) {
   const idol = IDOLS[idolId];
   const st = save.memberStates[idolId];
   if (!idol || !st || idolId === 'chusi' || !['active', 'hiatus'].includes(st.status)) {
     return { ok: false, reason: '현역/휴지 멤버만 타 팀으로 이적시킬 수 있어요.' };
   }
-  st.status = 'transferred';
   save.selectedSquad = save.selectedSquad.filter(id => id !== idolId);
   save.regimeNumber++;
+
+  if (targetRivalTeamId && save.rivalTeams?.[targetRivalTeamId]) {
+    st.status = 'rival';
+    st.rivalTeamId = targetRivalTeamId;
+    if (!save.rivalTeams[targetRivalTeamId].members.includes(idolId)) {
+      save.rivalTeams[targetRivalTeamId].members.push(idolId);
+    }
+    syncUnlockedList(save);
+    const tName = RIVAL_TEAMS[targetRivalTeamId].name;
+    const msg = `[속보] ${idol.name}, 라이벌 팀 「${tName}」으로 전격 이적! 보스전에서 승리해 탈환하세요!`;
+    pushRegimeLog(save, '충격 이적', msg, dateKey);
+    return { ok: true, message: msg, targetRivalTeamId };
+  }
+
+  st.status = 'transferred';
   const fee = Math.max(1, Math.ceil((idol.recruitCost || 2) * 0.6));
   save.scoutTickets += fee;
   syncUnlockedList(save);
@@ -346,4 +429,168 @@ export function consumeRunBuffs(save) {
   const usedReleaseBoost = Boolean(save.releaseBoostReady);
   save.releaseBoostReady = false;
   return { consumedComeback, usedReleaseBoost };
+}
+
+// ==================== SANGOKUSHI-STYLE POST-BOSS NEGOTIATION & DEFECTION ====================
+export function getActiveRivalRoster(save, teamId) {
+  const team = save.rivalTeams?.[teamId];
+  const list = team?.members?.filter(id => IDOLS[id] && save.memberStates[id]?.status === 'rival') || [];
+  if (list.length) return list;
+  // Fallback if all members already recruited: original leader returns as friendly guest rival!
+  return [RIVAL_TEAMS[teamId]?.leader || 'reina'];
+}
+
+export function pickWaveringRival(save, teamId, featuredBossId = null) {
+  const roster = save.rivalTeams?.[teamId]?.members?.filter(id => save.memberStates[id]?.status === 'rival') || [];
+  if (!roster.length) return null;
+  // Priority 1: Any former Mallang member who defected to this rival team!
+  const defected = roster.find(id => !RIVAL_IDOL_IDS.includes(id));
+  if (defected) return defected;
+  // Priority 2: Featured boss if still on rival team
+  if (featuredBossId && roster.includes(featuredBossId)) return featuredBossId;
+  // Priority 3: Highest goodwill member on that rival team!
+  return [...roster].sort((a, b) => (save.memberStates[b]?.goodwill || 0) - (save.memberStates[a]?.goodwill || 0))[0];
+}
+
+export function calcRecruitChance(save, idolId, audienceShare = 65, useTicketBoost = false) {
+  const idol = IDOLS[idolId];
+  const st = save.memberStates[idolId];
+  if (!idol || !st) return 0;
+
+  // Base chance depends on goodwill (0..100) + affinity advantage + trait + audience dominance!
+  let chance = 26 + Math.round((st.goodwill || 15) * 0.55);
+  const adv = deckAdvantageAgainst(save.selectedSquad, idol.affinity);
+  if (adv >= 1.15) chance += 14;
+  else if (adv <= 0.9) chance -= 8;
+
+  if (idol.trait === 'ambition') chance += 18;
+  if (idol.trait === 'friendly') chance += 10;
+  if (idol.trait === 'stageholic') chance += 8;
+  if (idol.trait === 'loyalty') chance -= 15;
+
+  // Former Mallang member returning home is easier to persuade!
+  if (!RIVAL_IDOL_IDS.includes(idolId)) chance += 20;
+
+  // Dominant audience share (>70%) makes them waver harder
+  if (audienceShare >= 75) chance += 10;
+  if (useTicketBoost) chance += 22;
+
+  return Math.max(12, Math.min(96, chance));
+}
+
+export function negotiateRecruit(save, idolId, audienceShare = 65, useTicketBoost = false, randFn = Math.random, dateKey = localDateKey()) {
+  const idol = IDOLS[idolId];
+  const st = save.memberStates[idolId];
+  if (!idol || !st) return { ok: false, accepted: false, message: '대상 멤버를 찾을 수 없어요.' };
+  if (useTicketBoost && save.scoutTickets < 1) {
+    return { ok: false, accepted: false, message: '선물용 스카우트 티켓이 부족해요!' };
+  }
+  if (useTicketBoost) save.scoutTickets -= 1;
+
+  const chance = calcRecruitChance(save, idolId, audienceShare, useTicketBoost);
+  const roll = randFn() * 100;
+  if (roll < chance) {
+    const res = recruitMember(save, idolId, dateKey, true);
+    return {
+      ok: true,
+      accepted: true,
+      chance,
+      quote: idol.acceptQuote || `${idol.name}: 좋아! 말랑☆스타즈로 합류할게!`,
+      message: res.message
+    };
+  }
+
+  // Rejected gracefully -> goodwill still rises so next battle is much easier!
+  const gain = idol.trait === 'friendly' ? 16 : 12;
+  st.goodwill = Math.min(100, (st.goodwill || 15) + gain);
+  save.scoutTickets += 1;
+  pushRegimeLog(save, '영입 거절', `${idol.name}, 영입 제의 거절… 하지만 호감도 +${gain} (현재 ♥${st.goodwill})`, dateKey);
+  return {
+    ok: true,
+    accepted: false,
+    chance,
+    goodwillGain: gain,
+    quote: idol.rejectQuote || `${idol.name}: 아직은 팀을 떠날 수 없어… 다음 승부에서 다시 보자!`,
+    message: `${idol.name}이(가) 정중히 거절했습니다 (호감도 ♥+${gain} · 위로 티켓 🎫+1)`
+  };
+}
+
+export function negotiateRelease(save, idolId, dateKey = localDateKey()) {
+  const idol = IDOLS[idolId];
+  const st = save.memberStates[idolId];
+  if (!idol || !st) return { ok: false, message: '대상 멤버를 찾을 수 없어요.' };
+
+  const gain = idol.trait === 'friendly' ? 40 : 28;
+  st.goodwill = Math.min(100, (st.goodwill || 15) + gain);
+  save.scoutTickets += 1;
+  const msg = `${idol.name}을(를) 쿨하게 배웅! 호감도 대폭 상승 ♥+${gain} (현재 ♥${st.goodwill}) · 🎫+1`;
+  pushRegimeLog(save, '쿨한 배웅', msg, dateKey);
+  return {
+    ok: true,
+    goodwillGain: gain,
+    quote: idol.releaseQuote || `${idol.name}: 멋지게 보내줘서 고마워! 다음 무대에서 또 만나자!`,
+    message: msg
+  };
+}
+
+export function negotiateAbsorbFans(save, idolId, teamId, dateKey = localDateKey()) {
+  const idol = IDOLS[idolId];
+  const st = save.memberStates[idolId];
+  if (!idol || !st) return { ok: false, message: '대상 멤버를 찾을 수 없어요.' };
+
+  st.goodwill = Math.max(0, (st.goodwill || 15) - 10);
+  const stolenFans = 25 + (save.selectedSquad.some(id => IDOLS[id]?.trait === 'magnet') ? 15 : 0);
+  save.bestFans += stolenFans;
+  save.totalCheki += 3;
+  save.scoutTickets += 1;
+  const tName = RIVAL_TEAMS[teamId]?.name || '라이벌 팀';
+  const msg = `${tName} 객석에서 오타 ${stolenFans}명 대거 오시헨 흡수! (체키 +3 · 🎫+1 · ${idol.name} 호감 -10)`;
+  pushRegimeLog(save, '오시헨 흡수', msg, dateKey);
+  return {
+    ok: true,
+    stolenFans,
+    quote: `${idol.name}: 큭… 우리 팬들을 그렇게 데려가다니! 다음엔 절대 안 져!!`,
+    message: msg
+  };
+}
+
+// Boss Defeat Dynamics: Rival steals some fans & may poach a non-loyal member!
+export function applyBossDefeatDynamics(save, teamId, activeSquad, randFn = Math.random, dateKey = localDateKey()) {
+  const team = RIVAL_TEAMS[teamId];
+  if (!team || !save.rivalTeams?.[teamId]) return { fansLost: 0, defectedIdolId: null, message: '' };
+
+  const rState = save.rivalTeams[teamId];
+  rState.winsAgainstUs++;
+  const fansLost = 12 + Math.floor(randFn() * 14);
+  rState.fansStolen += fansLost;
+
+  // Check if any non-Chusi squad member defects to the winning rival team!
+  const candidates = activeSquad.filter(id => id !== 'chusi' && save.memberStates[id]?.status === 'active');
+  let defectedIdolId = null;
+  if (candidates.length > 0) {
+    // Score each candidate's defection probability by trait & affinity disadvantage!
+    const adv = deckAdvantageAgainst(activeSquad, team.affinity);
+    const ranked = candidates.map(id => {
+      const idol = IDOLS[id];
+      let risk = 0.28;
+      if (idol.trait === 'loyalty') risk = 0.06;
+      else if (idol.trait === 'ambition') risk = 0.48;
+      else if (idol.trait === 'stageholic') risk = 0.34;
+      if (adv < 1) risk += 0.12;
+      return { id, risk };
+    }).sort((a, b) => b.risk - a.risk);
+
+    const top = ranked[0];
+    if (randFn() < top.risk) {
+      defectedIdolId = top.id;
+      transferOutMember(save, defectedIdolId, dateKey, teamId);
+    }
+  }
+
+  const msg = defectedIdolId
+    ? `패배 충격! 오타 ${fansLost}명 오시헨 & ${IDOLS[defectedIdolId].name}이(가) 「${team.name}」으로 전격 이적!!`
+    : `보스전 패배… ${team.name}에게 오타 ${fansLost}명을 뺏겼습니다! (멤버들은 의리를 지켰어요)`;
+  if (!defectedIdolId) pushRegimeLog(save, '오타 유출', msg, dateKey);
+
+  return { fansLost, defectedIdolId, message: msg };
 }

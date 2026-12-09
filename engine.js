@@ -1,19 +1,23 @@
 import {
   IDOLS,
   NEW_GEN_IDS,
+  RIVAL_TEAMS,
   OTAKU_TYPES,
   ITEM_TYPES,
   HAZARD_TYPES,
   CHAPTERS,
   CHEKI_POSES,
-  evaluateSynergies
+  AFFINITIES,
+  evaluateSynergies,
+  affinityMultiplier,
+  deckAdvantageAgainst
 } from './data.js';
 import { getTourWave, dailyFortune } from './journey.js';
 
 export const STAGE_W = 420;
 export const STAGE_H = 760;
 export const PLAYER_Y = 612;
-const BASE_DD_COLORS = ['#ffd83b', '#4de1d6', '#ff6ba9', '#b685ff', '#4f8dff', '#ff8a2b', '#8be84b', '#ff4769', '#d9e4ff'];
+const BASE_DD_COLORS = ['#ffd83b', '#4de1d6', '#ff6ba9', '#b685ff', '#4f8dff', '#ff8a2b', '#8be84b', '#ff4769', '#00d4ff', '#9d4edd'];
 
 const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
 const dist2 = (ax, ay, bx, by) => {
@@ -50,6 +54,7 @@ export class LiveRushEngine {
       tourRun: null,
       fortune: dailyFortune(),
       stageConfig: CHAPTERS[0],
+      rivalRosters: {},
       elapsed: 0,
       stageTime: 0,
       scrollY: 0,
@@ -75,7 +80,9 @@ export class LiveRushEngine {
       cocoSparkFlash: 0,
       miyuHealTimer: 0,
       miyuHealFlash: 0,
-      // Squad formation & Regime bonuses
+      serenaBeamTimer: 0,
+      serenaBeamFlash: 0,
+      // Squad & Regime bonuses
       squad: ['chusi'],
       synergies: [],
       regimeBonus: {
@@ -96,6 +103,7 @@ export class LiveRushEngine {
       // Stats
       score: 0,
       fans: 0,
+      fansStolenByRival: 0,
       combo: 0,
       maxCombo: 0,
       chekiCount: 0,
@@ -114,7 +122,7 @@ export class LiveRushEngine {
       otakuTimer: 0.6,
       itemTimer: 2.2,
       hazardTimer: 3.0,
-      // Boss / Climax
+      // Boss / Rival Team Battle
       bossActive: false,
       bossDefeated: false,
       bossTitle: '',
@@ -122,6 +130,12 @@ export class LiveRushEngine {
       bossMaxHp: 0,
       bossHp: 0,
       bossBannerTimer: 0,
+      rivalTeamId: null,
+      rivalFeaturedBoss: null,
+      rivalAffinity: null,
+      rivalAdvantage: 1,
+      audienceShare: 50,
+      rivalAttackTimer: 2.6,
       // Cheki bonus time
       chekiTimer: 0,
       chekiSnaps: 0,
@@ -134,7 +148,6 @@ export class LiveRushEngine {
       bannerTimer: 0,
       shakeTimer: 0,
       shakePower: 0,
-      // Keyboard flags
       moveLeft: false,
       moveRight: false
     };
@@ -143,9 +156,11 @@ export class LiveRushEngine {
   emit(event) {
     try {
       this.onEvent(event);
-    } catch (_) {
-      // Keep simulation resilient to UI listener errors
-    }
+    } catch (_) {}
+  }
+
+  hasMember(id) {
+    return this.state.squad.includes(id) || this.state.tourGuestId === id;
   }
 
   applyRegimeAndSynergies(s, options = {}) {
@@ -161,8 +176,12 @@ export class LiveRushEngine {
       fanMult: 1,
       startKingbladeLv: 1,
       startFever: Math.max(0, Math.min(100, Number(options.startFever) || 0)),
-      startShield: s.squad.includes('luna') ? 1 : 0
+      startShield: (s.squad.includes('luna') || s.squad.includes('noa') || s.squad.includes('karin')) ? 1 : 0
     };
+
+    if (s.squad.includes('serena')) b.scoreMult *= 1.25;
+    if (s.squad.includes('noa')) b.fanMult *= 1.35;
+    if (s.squad.some(id => IDOLS[id]?.trait === 'stageholic')) b.bossDmgMult *= 1.15;
 
     for (const syn of synergies) {
       if (syn.bonus.scoreMult) b.scoreMult *= syn.bonus.scoreMult;
@@ -177,6 +196,7 @@ export class LiveRushEngine {
     }
 
     s.regimeBonus = b;
+    s.rivalRosters = options.rivalRosters || {};
     s.kingbladeLv = Math.max(s.kingbladeLv, b.startKingbladeLv);
     s.fever = Math.max(s.fever, b.startFever);
     s.shield = Math.max(s.shield, b.startShield);
@@ -199,6 +219,10 @@ export class LiveRushEngine {
     }
     s.squad = initialSquad.slice(0, 4);
     s.pendingGuest = chapter.guestIdol && !s.squad.includes(chapter.guestIdol) ? chapter.guestIdol : null;
+    if (chapter.boss?.rivalTeamId) {
+      s.rivalTeamId = chapter.boss.rivalTeamId;
+      s.rivalFeaturedBoss = chapter.boss.featuredBoss || RIVAL_TEAMS[chapter.boss.rivalTeamId]?.leader || null;
+    }
     this.applyRegimeAndSynergies(s, options);
     this.state = s;
     const synLine = s.synergies.length ? ` · 시너지 ${s.synergies.length}종 ON` : '';
@@ -228,6 +252,10 @@ export class LiveRushEngine {
       s.maxCombo = Math.max(0, Math.floor(resumeSnapshot.maxCombo || 0));
     }
     s.stageConfig = getTourWave(s.waveIndex, s.tourRun);
+    if (s.stageConfig.boss?.rivalTeamId) {
+      s.rivalTeamId = s.stageConfig.boss.rivalTeamId;
+      s.rivalFeaturedBoss = s.stageConfig.boss.featuredBoss || null;
+    }
     this.applyRegimeAndSynergies(s, options);
     this.state = s;
     const regimeTag = options.regimeNumber ? `제${options.regimeNumber}체제 · ` : '';
@@ -247,10 +275,7 @@ export class LiveRushEngine {
       hp: s.hp,
       wavesCleared: s.wavesCleared,
       maxCombo: s.maxCombo,
-      tourRun: {
-        dateKey: s.tourRun.dateKey,
-        nonce: s.tourRun.nonce
-      }
+      tourRun: { dateKey: s.tourRun.dateKey, nonce: s.tourRun.nonce }
     };
   }
 
@@ -268,14 +293,8 @@ export class LiveRushEngine {
     return true;
   }
 
-  setTargetX(x) {
-    this.state.targetX = clamp(x, 38, STAGE_W - 38);
-  }
-
-  nudgeX(delta) {
-    this.state.targetX = clamp(this.state.targetX + delta, 38, STAGE_W - 38);
-  }
-
+  setTargetX(x) { this.state.targetX = clamp(x, 38, STAGE_W - 38); }
+  nudgeX(delta) { this.state.targetX = clamp(this.state.targetX + delta, 38, STAGE_W - 38); }
   setKeyMove(dir, active) {
     if (dir === 'left') this.state.moveLeft = Boolean(active);
     if (dir === 'right') this.state.moveRight = Boolean(active);
@@ -292,7 +311,7 @@ export class LiveRushEngine {
     this.state.popups.push({
       id: this.nextId++,
       x: clamp(x, 48, STAGE_W - 48),
-      y: Math.max(114, y),
+      y: Math.max(122, y),
       text,
       color,
       size,
@@ -331,7 +350,6 @@ export class LiveRushEngine {
         { id: active[3], x: cx, y: cy + 36, lead: false }
       ];
     }
-    // 5-idol Special Encore Guest Formation!
     return [
       { id: active[1], x: clamp(cx - 60, 24, STAGE_W - 24), y: cy + 18, lead: false },
       { id: active[0], x: cx, y: cy - 10, lead: true },
@@ -339,10 +357,6 @@ export class LiveRushEngine {
       { id: active[3], x: clamp(cx - 28, 28, STAGE_W - 28), y: cy + 38, lead: false },
       { id: active[4], x: clamp(cx + 28, 28, STAGE_W - 28), y: cy + 38, lead: false }
     ];
-  }
-
-  hasMember(id) {
-    return this.state.squad.includes(id) || this.state.tourGuestId === id;
   }
 
   isBurstReady() {
@@ -359,18 +373,14 @@ export class LiveRushEngine {
     if (fromUO) {
       s.uoTimer = Math.max(s.uoTimer, 3.8);
       s.uoCount++;
-      this.showBanner('울트라 오렌지 (UO) 버스트!!', '무적 돌진 + 전원 즉시 입덕!', '#ff7b00', 2.2);
+      this.showBanner('울트라 오렌지 (UO) 버스트!!', '무적 돌진 + 전원 입덕 + 점유율 급상승!', '#ff7b00', 2.2);
       this.emit({ type: 'uo_burst' });
     } else {
       s.fever = 0;
       const isUnit = totalCount >= 2;
       s.feverTimer = (isUnit ? 4.8 : 4.0) + (s.regimeBonus.feverDurationAdd || 0);
-      const label = isUnit
-        ? `유닛곡 센터 피버! (${totalCount}인 합체)`
-        : '츄시 레몬 피버 타임!!';
-      const sub = isUnit
-        ? `점수 ×${totalCount >= 4 ? 3 : 2} · 전 객석 하트 웨이브!`
-        : '점수 ×2 · 초고속 레스 난사!';
+      const label = isUnit ? `유닛곡 센터 피버! (${totalCount}인 합체)` : '츄시 레몬 피버 타임!!';
+      const sub = isUnit ? `점수 ×${totalCount >= 4 ? 3 : 2} · 전 객석 하트 웨이브!` : '점수 ×2 · 초고속 레스 난사!';
       this.showBanner(label, sub, isUnit ? '#ff6ba9' : '#ffd83b', 2.4);
       this.emit({ type: 'fever', unit: isUnit, count: totalCount });
     }
@@ -378,12 +388,16 @@ export class LiveRushEngine {
     s.shakeTimer = 0.35;
     s.shakePower = 7;
 
+    if (s.bossActive && s.rivalTeamId) {
+      s.audienceShare = clamp(s.audienceShare + 14, 0, 100);
+    }
+
     for (const o of s.otakus) {
       if (!o.converted && o.type === 'jijang') {
         o.hp = 0;
         this.satisfyOtaku(o, true);
       } else if (!o.converted && o.isBoss) {
-        o.hp = Math.max(1, o.hp - 3);
+        o.hp = Math.max(1, o.hp - 4);
         this.addPopup(o.x, o.y - 26, '버스트 대미지!!', '#ff9e2c', 16);
       }
     }
@@ -434,7 +448,10 @@ export class LiveRushEngine {
           maxCombo: s.maxCombo,
           chekiCount: s.chekiCount,
           chekiSnaps: s.chekiSnaps,
-          chekiBonusScore: s.chekiBonusScore
+          chekiBonusScore: s.chekiBonusScore,
+          rivalTeamId: s.rivalTeamId,
+          rivalFeaturedBoss: s.rivalFeaturedBoss,
+          audienceShare: Math.round(s.audienceShare)
         });
       }
       return;
@@ -445,7 +462,6 @@ export class LiveRushEngine {
     s.elapsed += clampedDt;
     s.stageTime += clampedDt;
 
-    // Timers
     if (s.invulnTimer > 0) s.invulnTimer = Math.max(0, s.invulnTimer - clampedDt);
     if (s.uoTimer > 0) s.uoTimer = Math.max(0, s.uoTimer - clampedDt);
     if (s.feverTimer > 0) s.feverTimer = Math.max(0, s.feverTimer - clampedDt);
@@ -457,14 +473,15 @@ export class LiveRushEngine {
     if (s.rabiWaveFlash > 0) s.rabiWaveFlash = Math.max(0, s.rabiWaveFlash - clampedDt);
     if (s.cocoSparkFlash > 0) s.cocoSparkFlash = Math.max(0, s.cocoSparkFlash - clampedDt);
     if (s.miyuHealFlash > 0) s.miyuHealFlash = Math.max(0, s.miyuHealFlash - clampedDt);
+    if (s.serenaBeamFlash > 0) s.serenaBeamFlash = Math.max(0, s.serenaBeamFlash - clampedDt);
 
-    // Passive skills from squad members
-    if (this.hasMember('luna') && s.shield < 1) {
+    // Squad passives (Luna / Karin / Noa shield; Rabi sync; Coco spark; Miyu heal; Serena moon beam!)
+    if ((this.hasMember('luna') || this.hasMember('noa') || this.hasMember('karin')) && s.shield < 1) {
       s.lunaShieldTimer += clampedDt;
       if (s.lunaShieldTimer >= 13) {
         s.lunaShieldTimer = 0;
         s.shield = 1;
-        this.addPopup(s.playerX, PLAYER_Y - 46, '루나 인이어 실드 ON!', '#4de1d6', 15);
+        this.addPopup(s.playerX, PLAYER_Y - 46, '실드 자동 생성 ON!', '#4de1d6', 15);
         this.emit({ type: 'shield' });
       }
     }
@@ -482,13 +499,10 @@ export class LiveRushEngine {
             affected++;
           }
         }
-        if (affected > 0) {
-          this.addPopup(s.playerX, PLAYER_Y - 56, '라비 컬러 싱크로!!', '#b685ff', 15);
-        }
+        if (affected > 0) this.addPopup(s.playerX, PLAYER_Y - 56, '라비 컬러 싱크로!!', '#b685ff', 15);
       }
     }
 
-    // Coco passive: 11s Orange Spark Wave!
     if (this.hasMember('coco')) {
       s.cocoSparkTimer += clampedDt;
       if (s.cocoSparkTimer >= 11) {
@@ -510,7 +524,27 @@ export class LiveRushEngine {
       }
     }
 
-    // Miyu passive: 18s Encore Heal / Bonus Blessing!
+    if (this.hasMember('serena')) {
+      s.serenaBeamTimer += clampedDt;
+      if (s.serenaBeamTimer >= 10) {
+        s.serenaBeamTimer = 0;
+        s.serenaBeamFlash = 0.75;
+        let hit = 0;
+        for (const o of s.otakus) {
+          if (!o.converted && o.y >= 90) {
+            o.hp -= o.isBoss ? 3.5 : 3;
+            o.hitFlash = 0.18;
+            hit++;
+            if (o.hp <= 0) this.satisfyOtaku(o, false, false);
+          }
+        }
+        if (hit > 0) {
+          this.addPopup(s.playerX, PLAYER_Y - 58, '세레나 이클립스 문 빔! 🌙', '#9d4edd', 16);
+          this.emit({ type: 'fever', unit: true, count: s.squad.length });
+        }
+      }
+    }
+
     if (this.hasMember('miyu')) {
       s.miyuHealTimer += clampedDt;
       if (s.miyuHealTimer >= 18) {
@@ -532,16 +566,14 @@ export class LiveRushEngine {
     if (s.pendingGuest && !s.guestJoined && s.stageTime >= s.stageConfig.duration * 0.28) {
       s.guestJoined = true;
       const idol = IDOLS[s.pendingGuest];
-      if (!s.squad.includes(idol.id) && s.squad.length < 4) {
-        s.squad.push(idol.id);
-      }
+      if (!s.squad.includes(idol.id) && s.squad.length < 4) s.squad.push(idol.id);
       if (idol.id === 'luna') s.shield = Math.max(1, s.shield);
       this.showBanner(`${idol.name} 무대 합류!!`, `${idol.skillName} 발동!`, idol.color, 2.4);
       this.addPopup(s.playerX, PLAYER_Y - 64, `${idol.name} JOIN!`, idol.color, 18);
       this.emit({ type: 'idol_join', idolId: idol.id });
     }
 
-    // Horizontal movement
+    // Horizontal steering
     const keySpeed = 430;
     if (s.moveLeft) s.targetX = clamp(s.targetX - keySpeed * clampedDt, 38, STAGE_W - 38);
     if (s.moveRight) s.targetX = clamp(s.targetX + keySpeed * clampedDt, 38, STAGE_W - 38);
@@ -556,7 +588,7 @@ export class LiveRushEngine {
     const speedMult = (s.stageConfig.baseSpeed || 1) + comboBoost + burstBoost + mixBoost;
     s.scrollY += 235 * speedMult * clampedDt;
 
-    // Auto-fire Res (boosted by Yuzu's speed passive!)
+    // Auto-fire Res
     const baseFire = s.kingbladeLv >= 4 ? 0.16 : s.kingbladeLv === 3 ? 0.19 : 0.22;
     const yuzuBoost = this.hasMember('yuzu') ? 1.22 : 1;
     const fireSpeedMult = (s.uoTimer > 0 || s.feverTimer > 0 ? 1.55 : 1) * (s.mixTimer > 0 ? 1.32 : 1) * yuzuBoost;
@@ -578,9 +610,21 @@ export class LiveRushEngine {
       }
     }
 
+    // Rival Boss active attacks & Oshihen tug-of-war!
+    if (s.bossActive && s.rivalTeamId) {
+      s.rivalAttackTimer -= clampedDt;
+      if (s.rivalAttackTimer <= 0) {
+        s.rivalAttackTimer = Math.max(1.75, 2.8 - s.chapterIndex * 0.04);
+        this.triggerRivalBossAttack();
+      }
+      // Natural slow tug toward rival if we are at affinity disadvantage
+      const tugDrift = s.rivalAdvantage < 1 ? -1.4 : s.rivalAdvantage > 1.15 ? 0.5 : -0.4;
+      s.audienceShare = clamp(s.audienceShare + tugDrift * clampedDt, 5, 99);
+    }
+
     s.otakuTimer -= clampedDt;
     if (s.otakuTimer <= 0) {
-      const interval = (cfg.spawn.otakuInterval / Math.min(1.4, 0.92 + speedMult * 0.18)) * (s.bossActive ? 1.55 : 1);
+      const interval = (cfg.spawn.otakuInterval / Math.min(1.4, 0.92 + speedMult * 0.18)) * (s.bossActive ? 1.4 : 1);
       s.otakuTimer = Math.max(0.36, interval);
       this.spawnOtaku();
     }
@@ -593,12 +637,11 @@ export class LiveRushEngine {
 
     s.hazardTimer -= clampedDt;
     if (s.hazardTimer <= 0) {
-      const hInt = cfg.spawn.hazardInterval * (s.bossActive ? 1.25 : 1);
+      const hInt = cfg.spawn.hazardInterval * (s.bossActive ? 1.3 : 1);
       s.hazardTimer = Math.max(1.5, hInt * (0.8 + Math.random() * 0.35));
       this.spawnHazard();
     }
 
-    // Update entities
     this.updateBullets(clampedDt);
     this.updateOtakus(clampedDt, speedMult);
     this.updateItems(clampedDt, speedMult);
@@ -616,6 +659,39 @@ export class LiveRushEngine {
     }
   }
 
+  triggerRivalBossAttack() {
+    const s = this.state;
+    const bosses = s.otakus.filter(o => o.isBoss && !o.converted);
+    if (!bosses.length) return;
+    const b = bosses[Math.floor(Math.random() * bosses.length)];
+    // Fire a rival charm wave hazard aimed roughly toward player!
+    const teamColor = RIVAL_TEAMS[s.rivalTeamId]?.color || '#e838b5';
+    s.hazards.push({
+      id: this.nextId++,
+      type: 'rival_wave',
+      x: clamp(b.x, 54, STAGE_W - 54),
+      y: b.y + 24,
+      vx: clamp((s.playerX - b.x) * 0.32, -75, 75),
+      width: 72,
+      height: 24,
+      speed: 215,
+      color: teamColor,
+      destroyed: false,
+      pulse: 0
+    });
+
+    // Try to poach one un-converted vulnerable otaku (oshihen / dd / newbie) into the rival's share!
+    const vulnerable = s.otakus.find(o => !o.converted && !o.isBoss && o.y > 140 && (OTAKU_TYPES[o.type]?.oshihenRisk || 0) >= 0.7);
+    if (vulnerable) {
+      vulnerable.converted = true;
+      vulnerable.convertTimer = 0.55;
+      vulnerable.speech = '앗! 라이벌로 오시헨…';
+      s.fansStolenByRival++;
+      s.audienceShare = clamp(s.audienceShare - 6, 5, 99);
+      this.addPopup(vulnerable.x, vulnerable.y - 16, '오시헨 뺏김! -6%', '#ff4769', 14);
+    }
+  }
+
   fireRes() {
     const s = this.state;
     const isBurst = s.uoTimer > 0 || s.feverTimer > 0;
@@ -624,12 +700,8 @@ export class LiveRushEngine {
     const spawnBullet = (x, y, vx, vy, color, idolId, opts = {}) => {
       s.bullets.push({
         id: this.nextId++,
-        x,
-        y,
-        vx,
-        vy,
-        color,
-        idolId,
+        x, y, vx, vy, color, idolId,
+        affinity: IDOLS[idolId]?.affinity || 'sun',
         power: opts.power || power,
         radius: opts.big ? 11 : 8,
         pierce: opts.pierce || 0,
@@ -656,7 +728,6 @@ export class LiveRushEngine {
       spawnBullet(s.playerX + 20, y, 155, -700, '#b685ff', 'chusi', { big: true });
     }
 
-    // Fellow idol formation shots with unique archetypes!
     const positions = this.getFormationPositions();
     for (const pos of positions) {
       if (pos.lead) continue;
@@ -666,18 +737,19 @@ export class LiveRushEngine {
         spawnBullet(pos.x - 6, pos.y - 24, -45, -700, idol.color, 'momo', { big: isBurst });
         spawnBullet(pos.x + 6, pos.y - 24, 45, -700, idol.color, 'momo', { big: isBurst });
       } else if (pos.id === 'sora') {
-        // Piercing Cobalt Blue Ace Beam!
         spawnBullet(pos.x, pos.y - 26, 0, -790, idol.color, 'sora', { big: true, pierce: 3, power: power * 1.15 });
+      } else if (pos.id === 'reina') {
+        // Cyber Cyan X-Cross Piercing Lasers!
+        spawnBullet(pos.x - 8, pos.y - 24, 48, -780, idol.color, 'reina', { big: true, pierce: 2, power: power * 1.15 });
+        spawnBullet(pos.x + 8, pos.y - 24, -48, -780, idol.color, 'reina', { big: true, pierce: 2, power: power * 1.15 });
+      } else if (pos.id === 'scarlet') {
+        spawnBullet(pos.x, pos.y - 26, 0, -760, idol.color, 'scarlet', { big: true, pierce: 2, power: power * 1.25 });
       } else if (pos.id === 'berry') {
-        // Crimson Critical Heart (25% chance ×3!)
         const isCrit = Math.random() < 0.25;
         spawnBullet(pos.x, pos.y - 24, (pos.x - s.playerX) * 0.5, -720, isCrit ? '#ff1e56' : idol.color, 'berry', {
-          big: isCrit || isBurst,
-          crit: isCrit,
-          power: isCrit ? power * 3 : power * 1.1
+          big: isCrit || isBurst, crit: isCrit, power: isCrit ? power * 3 : power * 1.1
         });
       } else if (pos.id === 'yuzu') {
-        // Rapid neon lime double-beat shot
         spawnBullet(pos.x, pos.y - 24, (pos.x - s.playerX) * 0.65, -760, idol.color, 'yuzu', { big: isBurst });
       } else {
         spawnBullet(pos.x, pos.y - 24, (pos.x - s.playerX) * 0.7, -690, idol.color, pos.id, { big: isBurst });
@@ -690,17 +762,16 @@ export class LiveRushEngine {
   spawnOtaku() {
     const s = this.state;
     const type = weightedPick(s.stageConfig.spawn.otakuWeights);
-    const def = OTAKU_TYPES[type];
+    const def = OTAKU_TYPES[type] || OTAKU_TYPES.oshi;
     const x = 44 + Math.random() * (STAGE_W - 88);
-    // DD color cycles from active squad colors + 1 extra decoy so all decks enjoy sniper matches!
     const squadHexes = [...new Set(s.squad.map(id => IDOLS[id]?.color).filter(Boolean))];
     const ddPool = [...squadHexes, '#ff526b', '#4de1d6'].slice(0, 5);
+    const horizSpeed = type === 'overseas' ? (Math.random() < 0.5 ? -86 : 86) : type === 'dd' || type === 'oshihen' ? (Math.random() < 0.5 ? -38 : 38) : 0;
     s.otakus.push({
       id: this.nextId++,
       type,
-      x,
-      y: -36,
-      vx: type === 'dd' ? (Math.random() < 0.5 ? -36 : 36) : 0,
+      x, y: -36,
+      vx: horizSpeed,
       speed: def.speed * (0.92 + Math.random() * 0.16),
       hp: def.hp,
       maxHp: def.hp,
@@ -711,7 +782,9 @@ export class LiveRushEngine {
       ddPool,
       ddColorIndex: Math.floor(Math.random() * ddPool.length),
       ddTimer: 0,
+      focusPhase: Math.random() * 2,
       isBoss: false,
+      bossIdolId: null,
       wavePhase: Math.random() * Math.PI * 2,
       speech: ''
     });
@@ -723,6 +796,58 @@ export class LiveRushEngine {
     s.bossTitle = bossCfg.title;
     s.bossSubtitle = bossCfg.subtitle;
     s.bossBannerTimer = 2.6;
+
+    if (bossCfg.kind === 'rival_team') {
+      const tid = bossCfg.rivalTeamId || 'neon_blade';
+      const team = RIVAL_TEAMS[tid];
+      const roster = (s.rivalRosters[tid]?.length ? s.rivalRosters[tid] : team.defaultMembers).slice(0, 2);
+      s.rivalTeamId = tid;
+      s.rivalFeaturedBoss = bossCfg.featuredBoss || roster[0];
+      s.rivalAffinity = team.affinity;
+      s.rivalAdvantage = deckAdvantageAgainst(s.squad, team.affinity);
+      s.audienceShare = s.rivalAdvantage > 1.12 ? 58 : s.rivalAdvantage < 0.92 ? 42 : 50;
+
+      const advLabel = s.rivalAdvantage >= 1.15
+        ? `상성 우위! ×${s.rivalAdvantage} (유리!)`
+        : s.rivalAdvantage <= 0.92
+          ? `상성 열세! ×${s.rivalAdvantage} (주의!)`
+          : `상성 호각 (${AFFINITIES[team.affinity].icon}${AFFINITIES[team.affinity].name})`;
+      this.showBanner(`⚔️ ${team.name} 보스 출격!`, `${advLabel} · 오타 쟁탈전 시작!`, team.color, 2.8);
+      this.emit({ type: 'boss', title: bossCfg.title, rivalTeamId: tid });
+
+      const eachHp = roster.length >= 2 ? Math.ceil(bossCfg.hp * 0.56) : bossCfg.hp;
+      s.bossMaxHp = eachHp * roster.length;
+      s.bossHp = s.bossMaxHp;
+
+      roster.forEach((idolId, idx) => {
+        const idol = IDOLS[idolId] || IDOLS.reina;
+        s.otakus.push({
+          id: this.nextId++,
+          type: 'frontrow',
+          x: roster.length >= 2 ? STAGE_W * (idx === 0 ? 0.32 : 0.68) : STAGE_W * 0.5,
+          y: -60,
+          targetY: 174 + idx * 14,
+          vx: (idx === 0 ? 1 : -1) * 95,
+          speed: 120,
+          hp: eachHp,
+          maxHp: eachHp,
+          radius: 44,
+          converted: false,
+          convertTimer: 0,
+          hitFlash: 0,
+          ddPool: BASE_DD_COLORS,
+          ddColorIndex: 0,
+          ddTimer: 0,
+          focusPhase: 0,
+          isBoss: true,
+          bossIdolId: idol.id,
+          wavePhase: idx * Math.PI,
+          speech: idol.quote.slice(0, 18)
+        });
+      });
+      return;
+    }
+
     this.showBanner(bossCfg.title, bossCfg.subtitle, '#ff6ba9', 2.6);
     this.emit({ type: 'boss', title: bossCfg.title });
 
@@ -733,25 +858,11 @@ export class LiveRushEngine {
       s.bossHp = s.bossMaxHp;
       xs.forEach((bx, idx) => {
         s.otakus.push({
-          id: this.nextId++,
-          type: 'jijang',
-          x: bx,
-          y: -40 - idx * 14,
-          targetY: 165 + (idx === 1 ? -18 : 12),
-          vx: (idx - 1) * 28,
-          speed: 120,
-          hp: eachHp,
-          maxHp: eachHp,
-          radius: 34,
-          converted: false,
-          convertTimer: 0,
-          hitFlash: 0,
-          ddPool: BASE_DD_COLORS,
-          ddColorIndex: 0,
-          ddTimer: 0,
-          isBoss: true,
-          wavePhase: idx * 1.4,
-          speech: '…어디 한 번 보자'
+          id: this.nextId++, type: 'jijang', x: bx, y: -40 - idx * 14,
+          targetY: 165 + (idx === 1 ? -18 : 12), vx: (idx - 1) * 28, speed: 120,
+          hp: eachHp, maxHp: eachHp, radius: 34, converted: false, convertTimer: 0,
+          hitFlash: 0, ddPool: BASE_DD_COLORS, ddColorIndex: 0, ddTimer: 0, focusPhase: 0,
+          isBoss: true, bossIdolId: null, wavePhase: idx * 1.4, speech: '…어디 한 번 보자'
         });
       });
     } else {
@@ -761,25 +872,12 @@ export class LiveRushEngine {
       s.bossHp = s.bossMaxHp;
       for (let i = 0; i < count; i++) {
         s.otakus.push({
-          id: this.nextId++,
-          type: 'frontrow',
+          id: this.nextId++, type: 'frontrow',
           x: count === 2 ? STAGE_W * (i === 0 ? 0.32 : 0.68) : STAGE_W * 0.5,
-          y: -55,
-          targetY: 168 + i * 24,
-          vx: (i === 0 ? 1 : -1) * 95,
-          speed: 115,
-          hp: eachHp,
-          maxHp: eachHp,
-          radius: 44,
-          converted: false,
-          convertTimer: 0,
-          hitFlash: 0,
-          ddPool: BASE_DD_COLORS,
-          ddColorIndex: 0,
-          ddTimer: 0,
-          isBoss: true,
-          wavePhase: i * Math.PI,
-          speech: '최전열 사수!!'
+          y: -55, targetY: 168 + i * 24, vx: (i === 0 ? 1 : -1) * 95, speed: 115,
+          hp: eachHp, maxHp: eachHp, radius: 44, converted: false, convertTimer: 0,
+          hitFlash: 0, ddPool: BASE_DD_COLORS, ddColorIndex: 0, ddTimer: 0, focusPhase: 0,
+          isBoss: true, bossIdolId: null, wavePhase: i * Math.PI, speech: '최전열 사수!!'
         });
       }
     }
@@ -798,14 +896,9 @@ export class LiveRushEngine {
     };
     const type = forcedType || weightedPick(weights);
     s.items.push({
-      id: this.nextId++,
-      type,
+      id: this.nextId++, type,
       x: forcedX == null ? 46 + Math.random() * (STAGE_W - 92) : forcedX,
-      y: forcedY,
-      vy: 148,
-      radius: 21,
-      bob: Math.random() * Math.PI * 2,
-      alive: true
+      y: forcedY, vy: 148, radius: 21, bob: Math.random() * Math.PI * 2, alive: true
     });
   }
 
@@ -817,16 +910,11 @@ export class LiveRushEngine {
     const half = def.width / 2 + 16;
     const x = half + Math.random() * (STAGE_W - half * 2);
     s.hazards.push({
-      id: this.nextId++,
-      type,
-      x,
-      y: -36,
+      id: this.nextId++, type, x, y: -36,
       vx: type === 'barrier' ? (Math.random() < 0.5 ? -42 : 42) : 0,
-      width: def.width,
-      height: def.height,
+      width: def.width, height: def.height,
       speed: type === 'howling' ? 225 : 178,
-      destroyed: false,
-      pulse: 0
+      destroyed: false, pulse: 0
     });
   }
 
@@ -863,46 +951,65 @@ export class LiveRushEngine {
   hitOtaku(o, bullet) {
     const s = this.state;
     let dmg = bullet.power || 1;
+    const targetAff = o.bossIdolId ? IDOLS[o.bossIdolId]?.affinity : OTAKU_TYPES[o.type]?.affinity;
+    const affMult = affinityMultiplier(bullet.affinity, targetAff);
+    dmg *= affMult;
+
     if (o.type === 'jijang' && this.hasMember('rabi')) dmg *= 1.85;
-    if (o.isBoss && this.hasMember('sora')) dmg *= 1.35;
+    if ((o.type === 'oshihen' || o.type === 'dd') && this.hasMember('ruby')) dmg *= 2.0;
+    if (o.isBoss && (this.hasMember('sora') || this.hasMember('reina'))) dmg *= 1.3;
     if (o.isBoss) dmg *= s.regimeBonus.bossDmgMult;
 
-    let ddPerfect = false;
+    let specialPerfect = false;
+    let specialLabel = '';
+
     if (o.type === 'dd') {
       const pool = o.ddPool || BASE_DD_COLORS;
       const currentHex = pool[o.ddColorIndex % pool.length];
       const squadColors = s.squad.map(id => IDOLS[id]?.color);
       if (s.tourGuestId && IDOLS[s.tourGuestId]) squadColors.push(IDOLS[s.tourGuestId].color);
       if (squadColors.includes(currentHex)) {
-        ddPerfect = true;
+        specialPerfect = true;
+        specialLabel = '저격 레스!';
         dmg *= 1.8;
+      }
+    } else if (o.type === 'camera') {
+      // Flashing DSLR focus window!
+      const focused = Math.sin(o.focusPhase * 4.5) > 0.35;
+      if (focused) {
+        specialPerfect = true;
+        specialLabel = '베스트샷 ×2.5!';
+        dmg *= 2.2;
       }
     }
 
-    if (bullet.crit) {
-      this.addPopup(o.x, o.y - 24, 'CRIT ×3!!', '#ff4769', 16);
-    }
+    if (bullet.crit) this.addPopup(o.x, o.y - 24, 'CRIT ×3!!', '#ff4769', 16);
 
     o.hp -= dmg;
     o.hitFlash = 0.14;
 
+    if (o.isBoss && s.rivalTeamId) {
+      const magnetBoost = s.squad.some(id => IDOLS[id]?.trait === 'magnet') ? 1.35 : 1;
+      s.audienceShare = clamp(s.audienceShare + 0.9 * affMult * magnetBoost, 5, 100);
+    }
+
     if (o.hp <= 0) {
-      this.satisfyOtaku(o, false, ddPerfect);
+      this.satisfyOtaku(o, false, specialPerfect, specialLabel);
     } else {
       this.emit({ type: 'hit', otakuType: o.type });
-      if (o.type === 'jijang' && o.hp <= Math.ceil(o.maxHp * 0.5) && !o.speech) {
-        o.speech = '…어? 괜찮네?';
-      }
+      if (o.type === 'jijang' && o.hp <= Math.ceil(o.maxHp * 0.5) && !o.speech) o.speech = '…어? 괜찮네?';
     }
   }
 
-  satisfyOtaku(o, fromBurst = false, ddPerfect = false) {
+  satisfyOtaku(o, fromBurst = false, specialPerfect = false, specialLabel = '') {
     const s = this.state;
     if (o.converted) return;
     o.converted = true;
     o.convertTimer = 0.72;
-    const def = OTAKU_TYPES[o.type];
-    o.speech = def.lines[Math.floor(Math.random() * def.lines.length)];
+    const def = OTAKU_TYPES[o.type] || OTAKU_TYPES.oshi;
+    o.speech = o.bossIdolId
+      ? (IDOLS[o.bossIdolId]?.waverQuote?.slice(0, 20) || '…완패야!')
+      : def.lines[Math.floor(Math.random() * def.lines.length)];
 
     s.combo++;
     if (s.combo > s.maxCombo) s.maxCombo = s.combo;
@@ -914,8 +1021,8 @@ export class LiveRushEngine {
     if (s.mixTimer > 0) mult *= 1.25;
     if (s.magnetTimer > 0) mult *= 1.15;
     if (o.type === 'oshi') mult *= 1.5;
-    if (ddPerfect) {
-      mult *= 2;
+    if (specialPerfect) {
+      mult *= o.type === 'camera' ? 2.5 : 2;
       s.perfectDD++;
     }
 
@@ -925,19 +1032,35 @@ export class LiveRushEngine {
     s.fans += fansEarned;
     if (o.type === 'jijang') s.convertedJijang++;
 
+    // Audience share boost during Rival Boss battles!
+    if (s.bossActive && s.rivalTeamId) {
+      const magnetBoost = s.squad.some(id => IDOLS[id]?.trait === 'magnet') ? 1.35 : 1;
+      const gain = (o.type === 'kogi' ? 14 : o.type === 'oshihen' ? 10 : o.isBoss ? 18 : 4) * magnetBoost;
+      s.audienceShare = clamp(s.audienceShare + gain, 5, 100);
+    }
+
     const feverMult = (s.fortune?.weekdayTheme?.bonusKey === 'fever' ? 1.25 : 1)
       * (this.hasMember('coco') ? 1.3 : 1)
+      * (this.hasMember('scarlet') ? 1.25 : 1)
       * s.regimeBonus.feverGainMult;
     if (s.feverTimer <= 0 && s.uoTimer <= 0) {
       s.fever = clamp(s.fever + def.feverGain * feverMult, 0, 100);
     }
 
-    const tag = ddPerfect
-      ? `저격 레스! +${pts}`
+    const tag = specialLabel
+      ? `${specialLabel} +${pts}`
       : o.type === 'jijang'
         ? `입덕 완료! +${pts}`
-        : `+${pts}`;
-    this.addPopup(o.x, o.y - 18, tag, ddPerfect ? '#4de1d6' : '#ffd83b', ddPerfect || o.isBoss ? 17 : 14);
+        : o.type === 'kogi'
+          ? `고인물 인정! +${pts}`
+          : o.type === 'oshihen'
+            ? `오시헨 성공! +${pts}`
+            : `+${pts}`;
+    this.addPopup(o.x, o.y - 18, tag, specialPerfect ? '#4de1d6' : '#ffd83b', specialPerfect || o.isBoss ? 17 : 14);
+
+    if (o.type === 'cheki_whale') {
+      this.spawnItem('cheki', clamp(o.x, 42, STAGE_W - 42), o.y);
+    }
 
     if (o.type === 'mix') {
       const mixDur = 4.6 * (this.hasMember('yuzu') ? 1.5 : 1) * s.regimeBonus.mixDurationMult;
@@ -950,10 +1073,9 @@ export class LiveRushEngine {
       this.emit({
         type: 'otaku_satisfied',
         otakuType: o.type,
-        perfect: ddPerfect,
+        perfect: specialPerfect,
         points: pts,
-        x: o.x,
-        y: o.y
+        x: o.x, y: o.y
       });
     }
 
@@ -968,6 +1090,7 @@ export class LiveRushEngine {
     const s = this.state;
     for (const o of s.otakus) {
       if (o.hitFlash > 0) o.hitFlash = Math.max(0, o.hitFlash - dt);
+      o.focusPhase += dt;
       if (o.converted) {
         o.convertTimer -= dt;
         o.y -= 54 * dt;
@@ -999,7 +1122,7 @@ export class LiveRushEngine {
 
       const closeR = o.radius + 30;
       if (dist2(o.x, o.y, s.playerX, PLAYER_Y) <= closeR * closeR) {
-        if (s.uoTimer > 0 || o.type === 'oshi') {
+        if (s.uoTimer > 0 || o.type === 'oshi' || o.type === 'newbie') {
           o.hp = 0;
           this.satisfyOtaku(o, s.uoTimer > 0);
         }
@@ -1012,12 +1135,10 @@ export class LiveRushEngine {
   updateItems(dt, speedMult) {
     const s = this.state;
     const magnetRange = s.magnetTimer > 0 ? 260 : this.hasMember('luna') ? 135 : 68;
-
     for (const item of s.items) {
       if (!item.alive) continue;
       item.bob += dt * 5;
       item.y += item.vy * Math.min(1.45, speedMult) * dt;
-
       const d2 = dist2(item.x, item.y, s.playerX, PLAYER_Y);
       if (d2 < magnetRange * magnetRange) {
         const dx = s.playerX - item.x;
@@ -1027,7 +1148,6 @@ export class LiveRushEngine {
         item.x += (dx / d) * pull * dt;
         item.y += (dy / d) * pull * dt;
       }
-
       if (dist2(item.x, item.y, s.playerX, PLAYER_Y) <= (item.radius + 32) ** 2) {
         item.alive = false;
         this.collectItem(item);
@@ -1075,16 +1195,16 @@ export class LiveRushEngine {
         this.addPopup(item.x, item.y - 16, '목 컨디션 최상 +240!', '#ffbe4d', 16);
       }
     }
-
     this.emit({ type: 'item', itemType: item.type, item: def });
   }
 
   updateHazards(dt, speedMult) {
     const s = this.state;
+    const karinSlow = this.hasMember('karin') ? 0.75 : 1;
     for (const h of s.hazards) {
       if (h.destroyed) continue;
       h.pulse += dt * 6;
-      h.y += h.speed * speedMult * dt;
+      h.y += h.speed * speedMult * karinSlow * dt;
       h.x += h.vx * dt;
       if (h.x < h.width / 2 + 12 || h.x > STAGE_W - h.width / 2 - 12) h.vx *= -1;
 
@@ -1120,12 +1240,14 @@ export class LiveRushEngine {
     }
 
     s.hp = Math.max(0, s.hp - 1);
-    // Berry passive: protects 50% of combo on hit!
     s.combo = this.hasMember('berry') ? Math.floor(s.combo * 0.5) : 0;
     s.invulnTimer = 1.5;
     s.shakeTimer = 0.28;
     s.shakePower = 8;
-    const def = HAZARD_TYPES[h.type];
+    if (s.bossActive && s.rivalTeamId) {
+      s.audienceShare = clamp(s.audienceShare - 8, 5, 99);
+    }
+    const def = HAZARD_TYPES[h.type] || HAZARD_TYPES.cable;
     const msg = this.hasMember('berry') ? `${def.name}! (베리 콤보 보호)` : `${def.name}!`;
     this.addPopup(s.playerX, PLAYER_Y - 36, msg, '#ff526b', 16);
     this.emit({ type: 'hurt', hp: s.hp, hazardType: h.type });
@@ -1141,7 +1263,9 @@ export class LiveRushEngine {
         fans: s.fans,
         maxCombo: s.maxCombo,
         chekiCount: s.chekiCount,
-        wavesCleared: s.wavesCleared
+        wavesCleared: s.wavesCleared,
+        rivalTeamId: s.rivalTeamId,
+        activeSquad: [...s.squad]
       });
     }
   }
@@ -1150,7 +1274,16 @@ export class LiveRushEngine {
     const s = this.state;
     s.wavesCleared++;
     s.score += Math.round(600 * s.regimeBonus.scoreMult);
-    this.emit({ type: 'boss_clear', kind: s.kind });
+    const defeatedRivalTeam = s.rivalTeamId;
+    const featured = s.rivalFeaturedBoss;
+    const share = Math.round(s.audienceShare);
+    this.emit({
+      type: 'boss_clear',
+      kind: s.kind,
+      rivalTeamId: defeatedRivalTeam,
+      rivalFeaturedBoss: featured,
+      audienceShare: share
+    });
 
     if (s.kind === 'story') {
       s.mode = 'cheki';
@@ -1171,9 +1304,10 @@ export class LiveRushEngine {
     s.bossActive = false;
     s.bossDefeated = false;
     s.stageConfig = getTourWave(s.waveIndex, s.tourRun);
+    s.rivalTeamId = s.stageConfig.boss?.rivalTeamId || null;
+    s.rivalFeaturedBoss = s.stageConfig.boss?.featuredBoss || null;
     if (s.hp < s.maxHp) s.hp++;
 
-    // Every 2 waves during Endless Tour, summon a rotating New-Gen Guest Idol for fresh stage variety!
     const candidates = NEW_GEN_IDS.filter(id => !s.squad.includes(id));
     if (s.waveIndex % 2 === 1 && candidates.length) {
       const guestId = candidates[Math.floor(s.waveIndex / 2) % candidates.length];

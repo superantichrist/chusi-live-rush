@@ -1118,6 +1118,100 @@ body {
 .btn-life.transfer { border-color: rgba(96, 165, 250, 0.6); color: #bfdbfe; }
 .btn-life.release { border-color: rgba(244, 63, 94, 0.6); color: #fecdd3; }
 
+.aff-chart {
+  font-size: 11px;
+  font-weight: 800;
+  color: #e9ddff;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 11px;
+  padding: 6px 10px;
+  text-align: center;
+}
+
+.nego-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 18px;
+  background: linear-gradient(155deg, rgba(157, 78, 221, 0.22), rgba(255, 107, 169, 0.18));
+  border: 1.5px solid rgba(255, 216, 59, 0.4);
+}
+
+.nego-hero img {
+  height: 132px;
+  width: auto;
+  filter: drop-shadow(0 12px 20px rgba(0, 0, 0, 0.55));
+}
+
+.nego-quote {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: #fff;
+  background: rgba(16, 10, 32, 0.72);
+  padding: 9px 12px;
+  border-radius: 14px;
+  line-height: 1.45;
+  width: 100%;
+}
+
+.goodwill-bar {
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.15);
+  overflow: hidden;
+}
+
+.goodwill-bar i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #ff6ba9, #ffd83b);
+}
+
+.nego-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.rival-team-card {
+  border-radius: 16px;
+  padding: 12px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.rival-roster-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.rival-member-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(18, 11, 36, 0.8);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 12px;
+  padding: 4px 8px;
+  font-size: 11.5px;
+  font-weight: 800;
+}
+
+.rival-member-pill img {
+  height: 28px;
+  width: auto;
+}
+
 .tab-btn {
   border: 1px solid var(--border-soft);
   border-radius: 11px;

@@ -1,7 +1,10 @@
 import {
   IDOLS,
   IDOL_IDS,
-  NEW_GEN_IDS,
+  RIVAL_TEAMS,
+  RIVAL_TEAM_IDS,
+  AFFINITIES,
+  TRAITS,
   MEMBER_STATUS_META,
   OTAKU_TYPES,
   OTAKU_IDS,
@@ -27,7 +30,14 @@ import {
   transferOutMember,
   releaseMember,
   consumeRunBuffs,
-  pushRegimeLog
+  pushRegimeLog,
+  getActiveRivalRoster,
+  pickWaveringRival,
+  calcRecruitChance,
+  negotiateRecruit,
+  negotiateRelease,
+  negotiateAbsorbFans,
+  applyBossDefeatDynamics
 } from './regime.js';
 
 const $ = id => document.getElementById(id);
@@ -35,11 +45,9 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;'
 
 function loadSaveSafe() {
   let raw = null;
-  try {
-    raw = JSON.parse(localStorage.getItem(SAVE_KEY));
-  } catch (_) {}
+  try { raw = JSON.parse(localStorage.getItem(SAVE_KEY)); } catch (_) {}
   const res = migrateAndNormalizeSave(raw, localDateKey());
-  if (res.migratedFromV1) {
+  if (res.migratedFromV1 || res.migratedToV3) {
     try { localStorage.setItem(SAVE_KEY, JSON.stringify(res.save)); } catch (_) {}
   }
   return res;
@@ -59,13 +67,12 @@ let toastTimer = null;
 let lastFrame = performance.now();
 let albumTab = 'idols';
 let regimeTab = 'deck';
+let chapterAct = 1;
 let resultPrimaryAction = null;
 let resultSecondaryAction = null;
 
 function persist() {
-  try {
-    localStorage.setItem(SAVE_KEY, JSON.stringify(save));
-  } catch (_) {}
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (_) {}
 }
 
 function ensureDaily() {
@@ -119,7 +126,7 @@ function toast(msg) {
   clearTimeout(toastTimer);
   $('toast').textContent = msg;
   $('toast').classList.add('visible');
-  toastTimer = setTimeout(() => $('toast').classList.remove('visible'), 2500);
+  toastTimer = setTimeout(() => $('toast').classList.remove('visible'), 2600);
 }
 
 function syncAudioSettings() {
@@ -134,9 +141,7 @@ function syncAudioSettings() {
 function activateAudio(startMusic = false) {
   audio?.unlock();
   syncAudioSettings();
-  if (startMusic && save.settings.sound && save.settings.bgm) {
-    audio?.startBgm(false);
-  }
+  if (startMusic && save.settings.sound && save.settings.bgm) audio?.startBgm(false);
 }
 
 function setScreen(next) {
@@ -182,8 +187,8 @@ function updateHome() {
   const ch = CHAPTERS[chIdx];
   const allCleared = save.clearedChapters.length >= CHAPTERS.length;
   $('story-play-label').textContent = allCleared
-    ? `▶ 앙코르 단독 라이브 · CH.${ch.number}`
-    : `▶ 스토리 라이브 · CH.${ch.number}`;
+    ? `▶ 최종 아레나 왕좌전 · CH.${ch.number}`
+    : `▶ 스토리 라이브 · CH.${ch.number} / ${CHAPTERS.length}`;
   $('story-play-sub').textContent = ch.title;
 
   if (save.tourResume) {
@@ -191,7 +196,7 @@ function updateHome() {
     $('tour-play-sub').textContent = `저장된 점수 ${save.tourResume.score.toLocaleString('ko-KR')} · 제${save.regimeNumber}체제`;
   } else {
     $('tour-play-label').textContent = '✦ 무한 앙코르 투어 시작';
-    $('tour-play-sub').textContent = `${f.weekdayTheme.name} · 웨이브마다 🎫 티켓 & 깜짝 게스트!`;
+    $('tour-play-sub').textContent = `${f.weekdayTheme.name} · 3웨이브마다 라이벌 보스 영입전!`;
   }
 
   const activeCount = IDOL_IDS.filter(id => save.memberStates[id]?.status === 'active').length;
@@ -204,7 +209,6 @@ function updateHome() {
     dot.textContent = `🎫${save.scoutTickets}`;
   }
 
-  // Showcase active 4-person deck portraits on Home Screen!
   const showcase = $('home-members');
   const others = save.selectedSquad.filter(id => id !== 'chusi');
   const ordered = [];
@@ -254,9 +258,7 @@ function updatePlayHUD() {
   burstBtn.classList.toggle('is-ready', ready || activeBurst);
   $('burst-ring').style.background = `conic-gradient(${s.uoTimer > 0 ? '#ff7b00' : '#ffd83b'} ${feverPct * 3.6}deg, rgba(255,255,255,0.16) 0deg)`;
   $('burst-label').textContent = s.uoTimer > 0 ? 'UO!!' : s.feverTimer > 0 ? 'FEVER!' : ready ? '터치!' : 'FEVER';
-  $('burst-pct').textContent = activeBurst
-    ? `${Math.max(s.uoTimer, s.feverTimer).toFixed(1)}s`
-    : `${feverPct}%`;
+  $('burst-pct').textContent = activeBurst ? `${Math.max(s.uoTimer, s.feverTimer).toFixed(1)}s` : `${feverPct}%`;
 
   audio?.setBgmFast(s.uoTimer > 0 || s.feverTimer > 0 || s.mixTimer > 0);
 }
@@ -349,6 +351,18 @@ function onEngineEvent(ev) {
     sfx('boss');
     recordDiscovery('otaku', 'frontrow');
   }
+  if (ev.type === 'boss_clear' && ev.kind === 'tour' && ev.rivalTeamId) {
+    // Pause Endless Tour cleanly to trigger Sangokushi Post-Boss Negotiation!
+    if (save.rivalTeams?.[ev.rivalTeamId]) save.rivalTeams[ev.rivalTeamId].lossesAgainstUs++;
+    const waveringId = pickWaveringRival(save, ev.rivalTeamId, ev.rivalFeaturedBoss);
+    if (waveringId) {
+      setTimeout(() => {
+        if (screen === 'play') {
+          openRivalNegotiationModal(ev.rivalTeamId, waveringId, ev.audienceShare || 65, () => resumeGame());
+        }
+      }, 280);
+    }
+  }
   if (ev.type === 'hurt') {
     sfx('hurt');
     if (save.settings.haptics && navigator.vibrate) navigator.vibrate(35);
@@ -374,22 +388,23 @@ function onEngineEvent(ev) {
     save.tourResume = engine.snapshot();
     persist();
   }
-  if (ev.type === 'stage_clear') {
-    handleStageClear(ev);
-  }
-  if (ev.type === 'stage_fail') {
-    handleStageFail(ev);
-  }
+  if (ev.type === 'stage_clear') handleStageClear(ev);
+  if (ev.type === 'stage_fail') handleStageFail(ev);
 }
 
 function buildRunOptions() {
   const buffs = computeDeckBuffs(save);
   consumeRunBuffs(save);
+  const rivalRosters = {};
+  for (const tid of RIVAL_TEAM_IDS) {
+    rivalRosters[tid] = getActiveRivalRoster(save, tid);
+  }
   persist();
   return {
     scoreMult: buffs.scoreMult,
     startFever: buffs.startFever,
-    regimeNumber: save.regimeNumber
+    regimeNumber: save.regimeNumber,
+    rivalRosters
   };
 }
 
@@ -458,6 +473,116 @@ function triggerChekiTap() {
   setTimeout(() => frame.classList.remove('snap-pop'), 90);
 }
 
+// ==================== SANGOKUSHI POST-BOSS NEGOTIATION MODAL ====================
+function openRivalNegotiationModal(teamId, idolId, audienceShare, onComplete) {
+  const idol = IDOLS[idolId];
+  const team = RIVAL_TEAMS[teamId];
+  const st = save.memberStates[idolId];
+  if (!idol || !team || !st) {
+    if (onComplete) onComplete();
+    return;
+  }
+
+  const aff = AFFINITIES[idol.affinity] || AFFINITIES.cool;
+  const tr = TRAITS[idol.trait] || TRAITS.friendly;
+  const chanceFree = calcRecruitChance(save, idolId, audienceShare, false);
+  const chanceBoost = calcRecruitChance(save, idolId, audienceShare, true);
+  const releaseGain = idol.trait === 'friendly' ? 40 : 28;
+  const isReturningMallang = !['reina', 'karin', 'scarlet', 'ruby', 'serena', 'noa'].includes(idolId);
+
+  const html = `
+    <div class="nego-hero">
+      <img src="${idol.sprite}" alt="${idol.name}">
+      <div>
+        <span class="chip-tag" style="background:${team.color}">${team.name}</span>
+        <span class="chip-tag" style="background:${aff.color}">${aff.icon} ${aff.name}</span>
+        <span class="chip-tag" style="background:#e2e8f0">${tr.icon} ${tr.name}</span>
+      </div>
+      <strong style="font-size:17px;">${idol.name} ${isReturningMallang ? '(전 동료 탈환 기회!)' : '(마음이 흔들리고 있어요!)'}</strong>
+      <div style="width:100%;">
+        <div style="display:flex;justify-content:space-between;font-size:11.5px;font-weight:800;margin-bottom:4px;">
+          <span>♥ 현재 호감도</span><span>${st.goodwill} / 100</span>
+        </div>
+        <div class="goodwill-bar"><i style="width:${st.goodwill}%"></i></div>
+      </div>
+      <p class="nego-quote">"${esc(idol.waverQuote || '말랑☆스타즈의 무대… 조금 부러웠어…')}"</p>
+      <small style="color:var(--text-dim);font-size:11.5px;">객석 점유율 ${audienceShare}% 승리 · 스킬: ${idol.skillName}</small>
+    </div>
+
+    <div class="nego-choices">
+      <button class="btn btn-primary" id="nego-recruit-free" type="button">
+        <span class="btn-main">🤝 영입 제의 (등용 · 예상 성공률 ${chanceFree}%)</span>
+        <span class="btn-sub">수락 시 즉시 합류 · 거절해도 호감도 ♥+12 &amp; 🎫+1</span>
+      </button>
+      <button class="btn btn-tour" id="nego-recruit-boost" type="button" ${save.scoutTickets < 1 ? 'disabled style="opacity:0.45"' : ''}>
+        <span class="btn-main">💎 티켓 선물 영입 (성공률 ${chanceBoost}% · 🎫-1)</span>
+        <span class="btn-sub">보유 티켓 ${save.scoutTickets}장 · 성공률 +22% 대폭 상승!</span>
+      </button>
+      <button class="btn btn-secondary" id="nego-release" type="button">
+        <span class="btn-main">🕊️ 쿨하게 배웅 (해방 · 호감도 ♥+${releaseGain} · 🎫+1)</span>
+        <span class="btn-sub">호감도를 크게 올려 다음 승부에서 확실하게 영입!</span>
+      </button>
+      <button class="btn btn-quiet" id="nego-absorb" type="button">
+        <span class="btn-main">🔥 라이벌 객석 오시헨 흡수 (+관객 대폭 · 체키+3 · 🎫+1)</span>
+        <span class="btn-sub">상대 팀 팬덤 대거 탈취 (대신 ${idol.name} 호감도 -10)</span>
+      </button>
+    </div>
+  `;
+
+  openModal('RIVAL NEGOTIATION', '⚔️ 대반 승리 · 흔들린 멤버 처우', html);
+
+  const showOutcome = (title, quote, detail, accentColor) => {
+    $('modal-title').textContent = title;
+    $('modal-body').innerHTML = `
+      <div class="nego-hero" style="border-color:${accentColor}">
+        <img src="${idol.sprite}" alt="${idol.name}">
+        <strong style="font-size:17px;color:${accentColor}">${esc(title)}</strong>
+        <p class="nego-quote">"${esc(quote)}"</p>
+        <p class="modal-intro" style="color:#fff;">${esc(detail)}</p>
+      </div>
+      <button class="btn btn-primary" id="nego-done-btn" type="button">확인하고 계속하기</button>
+    `;
+    $('nego-done-btn').addEventListener('click', () => {
+      closeModal();
+      updateHome();
+      if (onComplete) onComplete();
+    });
+  };
+
+  $('nego-recruit-free').addEventListener('click', () => {
+    const res = negotiateRecruit(save, idolId, audienceShare, false);
+    if (save.settings.sound) audio?.cue(res.accepted ? 'join' : 'cheki');
+    addNews(res.accepted ? `라이벌 ${idol.name} 전격 영입!` : `${idol.name} 영입 거절`, res.message);
+    persist();
+    showOutcome(res.accepted ? `✨ ${idol.name} 영입 성공!!` : `💔 ${idol.name} 영입 거절`, res.quote, res.message, res.accepted ? '#4de1d6' : '#ff6ba9');
+  });
+
+  $('nego-recruit-boost').addEventListener('click', () => {
+    const res = negotiateRecruit(save, idolId, audienceShare, true);
+    if (!res.ok) { toast(res.message); return; }
+    if (save.settings.sound) audio?.cue(res.accepted ? 'join' : 'cheki');
+    addNews(res.accepted ? `라이벌 ${idol.name} 전격 영입!` : `${idol.name} 영입 거절`, res.message);
+    persist();
+    showOutcome(res.accepted ? `✨ ${idol.name} 영입 성공!!` : `💔 ${idol.name} 영입 거절`, res.quote, res.message, res.accepted ? '#4de1d6' : '#ff6ba9');
+  });
+
+  $('nego-release').addEventListener('click', () => {
+    const res = negotiateRelease(save, idolId);
+    if (save.settings.sound) audio?.cue('perfect');
+    addNews(`${idol.name} 쿨하게 배웅!`, res.message);
+    persist();
+    showOutcome(`🕊️ ${idol.name} 호감도 급상승!`, res.quote, res.message, '#ffd83b');
+  });
+
+  $('nego-absorb').addEventListener('click', () => {
+    const res = negotiateAbsorbFans(save, idolId, teamId);
+    if (save.settings.sound) audio?.cue('mix');
+    addNews(`${team.name} 오시헨 대거 흡수!`, res.message);
+    persist();
+    showOutcome(`🔥 오시헨 흡수 성공!`, res.quote, res.message, '#ff8a2b');
+  });
+}
+
 function handleStageClear(ev) {
   save.bestScore = Math.max(save.bestScore, ev.score);
   save.bestFans = Math.max(save.bestFans, ev.fans);
@@ -488,13 +613,16 @@ function handleStageClear(ev) {
       const g = GOODS_COLLECTION.find(item => item.id === ch.rewardGoods);
       if (g) unlockNotes.push(`📸 앨범 획득: ${g.name}`);
     }
+    if (ev.rivalTeamId && save.rivalTeams?.[ev.rivalTeamId]) {
+      save.rivalTeams[ev.rivalTeamId].lossesAgainstUs++;
+    }
   }
   persist();
 
   const showResultCard = () => {
     setScreen('result');
     $('result-eyebrow').textContent = `CH.${ch.number} LIVE CLEAR!`;
-    $('result-title').textContent = ch.number === 5 ? '만석 단독 라이브 대성공!!' : `${ch.title} 클리어!`;
+    $('result-title').textContent = ch.number === 20 ? '그랜드 아레나 전설의 챔피언!!' : `${ch.title} 클리어!`;
     $('result-img').src = ch.unlockIdol ? IDOLS[ch.unlockIdol].sprite : IDOLS.chusi.sprite;
     $('result-grid').innerHTML = `
       <div class="stat-tile"><small>총 점수</small><strong>${ev.score.toLocaleString('ko-KR')}</strong></div>
@@ -514,14 +642,26 @@ function handleStageClear(ev) {
     $('result-primary-btn').textContent = hasNext ? `▶ 다음 챕터 · CH.${ev.chapterIndex + 2}` : '✦ 무한 앙코르 투어 출발!';
     $('result-secondary-btn').textContent = '👑 신체제·덱 편성';
     resultPrimaryAction = () => (hasNext ? launchStoryChapter(ev.chapterIndex + 1, true) : launchTour(false));
-    resultSecondaryAction = () => { goHome(); openSquadModal('scout'); };
+    resultSecondaryAction = () => { goHome(); openSquadModal('deck'); };
+  };
+
+  const maybeNegotiateThenResult = () => {
+    if (ev.rivalTeamId) {
+      const waveringId = pickWaveringRival(save, ev.rivalTeamId, ev.rivalFeaturedBoss);
+      if (waveringId) {
+        showResultCard();
+        openRivalNegotiationModal(ev.rivalTeamId, waveringId, ev.audienceShare || 65, () => {});
+        return;
+      }
+    }
+    showResultCard();
   };
 
   if (ev.kind === 'story' && ch?.postStory?.length) {
     setScreen('story');
-    story.play(`CH.${ch.number} 라이브 뒷풀이`, ch.postStory, showResultCard);
+    story.play(`CH.${ch.number} 라이브 뒷풀이`, ch.postStory, maybeNegotiateThenResult);
   } else {
-    showResultCard();
+    maybeNegotiateThenResult();
   }
 }
 
@@ -529,6 +669,14 @@ function handleStageFail(ev) {
   save.bestScore = Math.max(save.bestScore, ev.score);
   save.bestFans = Math.max(save.bestFans, ev.fans);
   checkScoreMilestones(save.bestScore);
+
+  let defeatNote = '';
+  if (ev.rivalTeamId && RIVAL_TEAMS[ev.rivalTeamId]) {
+    const dyn = applyBossDefeatDynamics(save, ev.rivalTeamId, ev.activeSquad || save.selectedSquad);
+    defeatNote = dyn.message;
+    addNews(dyn.defectedIdolId ? '🚨 충격! 동료 라이벌 이적!' : '보스전 패배 · 오타 유출', dyn.message);
+  }
+
   if (ev.kind === 'tour') {
     save.bestTourWave = Math.max(save.bestTourWave, ev.waveIndex + 1);
     save.tourResume = null;
@@ -536,8 +684,8 @@ function handleStageFail(ev) {
   persist();
 
   setScreen('result');
-  $('result-eyebrow').textContent = ev.kind === 'tour' ? 'TOUR ENCORE FINISHED' : 'CONDITION EMPTY';
-  $('result-title').textContent = ev.kind === 'tour' ? `투어 웨이브 ${ev.waveIndex + 1}까지 열창!` : '잠깐 목이 쉬었어요! 다시 도전!';
+  $('result-eyebrow').textContent = ev.rivalTeamId ? 'RIVAL BATTLE DEFEAT' : ev.kind === 'tour' ? 'TOUR ENCORE FINISHED' : 'CONDITION EMPTY';
+  $('result-title').textContent = ev.rivalTeamId ? `${RIVAL_TEAMS[ev.rivalTeamId].name}에게 패배…` : ev.kind === 'tour' ? `투어 웨이브 ${ev.waveIndex + 1}까지 열창!` : '잠깐 목이 쉬었어요! 다시 도전!';
   $('result-img').src = IDOLS.chusi.sprite;
   $('result-grid').innerHTML = `
     <div class="stat-tile"><small>획득 점수</small><strong>${ev.score.toLocaleString('ko-KR')}</strong></div>
@@ -545,13 +693,21 @@ function handleStageFail(ev) {
     <div class="stat-tile"><small>최대 콤보</small><strong>${ev.maxCombo} COMBO</strong></div>
     <div class="stat-tile"><small>보유 티켓</small><strong>🎫 ${save.scoutTickets}장</strong></div>
   `;
-  $('result-unlock').hidden = true;
+  const unlockBox = $('result-unlock');
+  if (defeatNote) {
+    unlockBox.hidden = false;
+    unlockBox.style.borderColor = '#ff4769';
+    unlockBox.style.background = 'rgba(255, 71, 105, 0.2)';
+    unlockBox.innerHTML = esc(defeatNote);
+  } else {
+    unlockBox.hidden = true;
+  }
 
   if (ev.kind === 'story') {
-    $('result-primary-btn').textContent = '▶ 컨디션 풀충전! 바로 재도전';
-    $('result-secondary-btn').textContent = '👑 신체제·덱 바꾸기';
+    $('result-primary-btn').textContent = '▶ 상성 덱 정비 후 재도전!';
+    $('result-secondary-btn').textContent = '👑 신체제·덱 & 라이벌 확인';
     resultPrimaryAction = () => launchStoryChapter(ev.chapterIndex, false);
-    resultSecondaryAction = () => { goHome(); openSquadModal('deck'); };
+    resultSecondaryAction = () => { goHome(); openSquadModal('rivals'); };
   } else {
     $('result-primary-btn').textContent = '✦ 새 앙코르 투어 시작';
     $('result-secondary-btn').textContent = '👑 신멤버 영입·덱 편성';
@@ -604,7 +760,7 @@ function closeModal() {
   $('modal-backdrop').hidden = true;
 }
 
-// New Regime (신체제) 3-Tab Producer Hub: Deck / Scout & Transfer / Lifecycle & Timeline
+// 4-Tab New Regime & Rival Diplomacy Producer Hub
 function openSquadModal(tab = regimeTab) {
   regimeTab = tab;
   syncUnlockedList(save);
@@ -627,18 +783,18 @@ function openSquadModal(tab = regimeTab) {
         <strong>👑 말랑☆스타즈 제${save.regimeNumber}체제</strong>
         <span class="ticket-pill">🎫 티켓 ${save.scoutTickets}장</span>
       </div>
+      <div class="aff-chart">속성 상성: ☀해피 &gt; 🌙몽환 &gt; 🔥열정 &gt; ❄쿨 &gt; ☀해피 (✨팝 만능)</div>
       <div class="synergy-list">
         ${buffs.synergies.map(sy => `<span class="synergy-chip" title="${esc(sy.desc)}">✦ ${esc(sy.name)}</span>`).join('')}
         ${buffs.graduatedCount > 0 ? `<span class="synergy-chip legacy">🎓 졸업 응원 +${buffs.graduatedCount * 8}%</span>` : ''}
         ${buffs.comebackMembers.length > 0 ? `<span class="synergy-chip boost">✨ 복귀 버프 +25%</span>` : ''}
-        ${buffs.startFever > 0 ? `<span class="synergy-chip boost">🔥 쇄신 피버 50% 시작</span>` : ''}
-        ${!buffs.synergies.length && !buffs.graduatedCount && !buffs.comebackMembers.length && !buffs.startFever
-          ? '<span class="synergy-chip">멤버 조합으로 덱 시너지를 발동해 보세요!</span>' : ''}
+        ${buffs.startFever > 0 ? `<span class="synergy-chip boost">🔥 쇄신 피버 50%</span>` : ''}
       </div>
     </section>
-    <div class="tab-bar tabs-3">
-      <button class="tab-btn ${tab === 'deck' ? 'active' : ''}" data-rtab="deck">덱 편성 (${save.selectedSquad.length}/4)</button>
-      <button class="tab-btn ${tab === 'scout' ? 'active' : ''}" data-rtab="scout">영입·이적 (${recruitPool.length})</button>
+    <div class="tab-bar">
+      <button class="tab-btn ${tab === 'deck' ? 'active' : ''}" data-rtab="deck">덱 (${save.selectedSquad.length}/4)</button>
+      <button class="tab-btn ${tab === 'scout' ? 'active' : ''}" data-rtab="scout">영입·이적</button>
+      <button class="tab-btn ${tab === 'rivals' ? 'active' : ''}" data-rtab="rivals">⚔️ 라이벌</button>
       <button class="tab-btn ${tab === 'life' ? 'active' : ''}" data-rtab="life">운영·졸업</button>
     </div>
   `;
@@ -647,18 +803,21 @@ function openSquadModal(tab = regimeTab) {
 
   if (tab === 'deck') {
     bodyHtml = `
-      <p class="modal-intro">리더 츄시 + 현역 동료 최대 3명으로 4인 덱을 구성하세요. 조합에 따라 <b>신체제 올스타·화력 폭격·무한 피버·철벽 힐링</b> 시너지가 터집니다!</p>
+      <p class="modal-intro">리더 츄시 + 현역 동료 최대 3명으로 4인 덱을 편성하세요! 라이벌 보스 속성에 강한 상성을 맞추면 화력 +35% &amp; 영입 확률 UP!</p>
       ${activeMembers.map(id => {
         const idol = IDOLS[id];
         const st = save.memberStates[id];
+        const aff = AFFINITIES[idol.affinity];
+        const tr = TRAITS[idol.trait];
         const selected = save.selectedSquad.includes(id);
         const full = save.selectedSquad.length >= 4 && !selected;
         return `
           <article class="list-card ${selected ? 'selected' : ''}">
             <div class="card-thumb"><img src="${idol.sprite}" alt="${idol.name}"></div>
             <div class="card-info">
-              <span class="chip-tag" style="background:${idol.color}">${idol.colorName} · ${idol.origin}</span>
-              <strong>${idol.name} ${st.comebackRuns > 0 ? `<em style="color:#ff74b8;font-style:normal;font-size:11px;">복귀버프 ${st.comebackRuns}판!</em>` : ''}</strong>
+              <span class="chip-tag" style="background:${aff.color}">${aff.icon}${aff.name}</span>
+              <span class="chip-tag" style="background:#e2e8f0">${tr.icon}${tr.name}</span>
+              <strong>${idol.name} ${st.comebackRuns > 0 ? `<em style="color:#ff74b8;font-style:normal;font-size:11px;">복귀 ${st.comebackRuns}판!</em>` : ''}</strong>
               <small>${idol.skillName}: ${idol.skillDesc}</small>
             </div>
             <button class="btn-mini" data-toggle-idol="${id}" ${id === 'chusi' || full ? 'disabled' : ''}>
@@ -670,54 +829,75 @@ function openSquadModal(tab = regimeTab) {
     `;
   } else if (tab === 'scout') {
     bodyHtml = `
-      <p class="modal-intro">스카우트 티켓(🎫)으로 신규 2기생·이적 에이스를 영입하거나, 졸업·이적·방출 멤버를 다시 불러 신체제를 꾸리세요! (체키권 5장·투어 웨이브 돌파·2만점마다 🎫+1)</p>
+      <p class="modal-intro">스카우트 티켓(🎫)으로 신규 2기생·이적생을 영입하거나 졸업·이적·방출 멤버를 다시 부르세요! (라이벌 팀 6인은 보스전 승리 후 영입 가능!)</p>
       ${recruitPool.length ? recruitPool.map(id => {
         const idol = IDOLS[id];
         const st = save.memberStates[id];
-        const meta = MEMBER_STATUS_META[st.status];
+        const aff = AFFINITIES[idol.affinity];
+        const tr = TRAITS[idol.trait];
         const cost = recruitCostFor(save, id);
         const canBuy = save.scoutTickets >= cost;
-        const btnLabel = st.status === 'graduated'
-          ? `앙코르 복귀 🎫${cost}`
-          : st.status === 'transferred'
-            ? `재이적 🎫${cost}`
-            : st.status === 'released'
-              ? `재데뷔 🎫${cost}`
-              : idol.recruitType === 'transfer'
-                ? `이적 영입 🎫${cost}`
-                : `신규 영입 🎫${cost}`;
+        const btnLabel = st.status === 'graduated' ? `앙코르 🎫${cost}` : st.status === 'transferred' ? `재이적 🎫${cost}` : st.status === 'released' ? `재데뷔 🎫${cost}` : idol.recruitType === 'transfer' ? `이적 🎫${cost}` : `영입 🎫${cost}`;
         return `
           <article class="list-card">
             <div class="card-thumb"><img src="${idol.sprite}" alt="${idol.name}"></div>
             <div class="card-info">
-              <span class="chip-tag" style="background:${idol.color}">${meta.icon} ${idol.origin}</span>
-              <strong>${idol.name} · ${idol.role}</strong>
+              <span class="chip-tag" style="background:${aff.color}">${aff.icon}${aff.name}</span>
+              <span class="chip-tag" style="background:#e2e8f0">${tr.icon}${tr.name}</span>
+              <strong>${idol.name} · ${idol.origin}</strong>
               <small>${idol.skillName}: ${idol.skillDesc}</small>
             </div>
             <button class="btn-mini" data-recruit-idol="${id}" ${canBuy ? '' : 'style="opacity:0.45"'}>${btnLabel}</button>
           </article>
         `;
-      }).join('') : '<p class="modal-intro">모든 9명의 멤버가 현재 팀에 소속되어 있어요! 운영·졸업 탭에서 자유롭게 신체제를 개편해 보세요.</p>'}
+      }).join('') : '<p class="modal-intro">일반 스카우트 멤버가 모두 합류했어요! ⚔️ 라이벌 탭에서 3대 라이벌 팀 멤버들을 영입해 보세요!</p>'}
+    `;
+  } else if (tab === 'rivals') {
+    bodyHtml = `
+      <p class="modal-intro">스토리 보스전(CH.6, 8, 10, 12, 14, 15, 17~20)이나 무한 투어 3웨이브마다 라이벌 팀과 격돌합니다! 승리하면 흔들린 멤버를 <b>영입 / 쿨한 배웅(호감도↑) / 팬 흡수</b>할 수 있어요.</p>
+      ${RIVAL_TEAM_IDS.map(tid => {
+        const team = RIVAL_TEAMS[tid];
+        const rt = save.rivalTeams[tid];
+        const aff = AFFINITIES[team.affinity];
+        const members = rt?.members || [];
+        return `
+          <section class="rival-team-card" style="border-color:${team.color}">
+            <div class="regime-top">
+              <strong style="color:${team.color}">⚔️ ${team.name} (${aff.icon}${aff.name})</strong>
+              <small style="color:var(--text-dim);font-weight:800;">전적 ${rt?.lossesAgainstUs || 0}승 ${rt?.winsAgainstUs || 0}패</small>
+            </div>
+            <small style="color:var(--text-dim);font-size:11.5px;">${team.desc}</small>
+            <div class="rival-roster-row">
+              ${members.length ? members.map(mid => {
+                const m = IDOLS[mid];
+                const st = save.memberStates[mid];
+                return `<span class="rival-member-pill"><img src="${m.sprite}" alt="${m.name}"><span>${m.name} · ♥${st?.goodwill || 0}</span></span>`;
+              }).join('') : '<span class="synergy-chip">✨ 전원 말랑☆스타즈 영입 완료!</span>'}
+            </div>
+          </section>
+        `;
+      }).join('')}
     `;
   } else {
     bodyHtml = `
       <p class="modal-intro">
-        <b>🌙 휴지</b>: 덱에서 쉬며 충전 → 복귀 시 3판 +25% 버프!<br>
-        <b>🎓 졸업</b>: 전당 입성! 영구 점수 +8% 레거시 & 첫 졸업 🎫+1<br>
-        <b>✈️ 이적</b>: 타 팀 이적료 🎫 환급 / <b>📢 방출</b>: 티켓 전액 환급 + 다음 판 피버 50% 시작!
+        <b>🌙 휴지</b>: 복귀 시 3판 +25% 버프 · <b>🎓 졸업</b>: 영구 +8% 레거시<br>
+        <b>✈️ 이적</b>: 이적료 환급 · <b>📢 방출</b>: 전액 환급 + 다음 판 피버 50%
       </p>
       ${managedMembers.length ? managedMembers.map(id => {
         const idol = IDOLS[id];
         const st = save.memberStates[id];
         const meta = MEMBER_STATUS_META[st.status];
+        const tr = TRAITS[idol.trait];
         return `
           <article class="list-card lifecycle-card">
             <div class="lifecycle-head">
               <div class="card-thumb"><img src="${idol.sprite}" alt="${idol.name}"></div>
               <div class="card-info">
                 <span class="chip-tag" style="background:${meta.color}">${meta.icon} ${meta.label}</span>
+                <span class="chip-tag" style="background:#e2e8f0">${tr.icon} ${tr.name}</span>
                 <strong>${idol.name} · 출전 ${st.appearances || 0}회 ${st.graduatedOnce ? '🎓' : ''}</strong>
-                <small>${idol.legacyDesc}</small>
+                <small>${tr.desc}</small>
               </div>
             </div>
             <div class="lifecycle-actions">
@@ -730,46 +910,37 @@ function openSquadModal(tab = regimeTab) {
             </div>
           </article>
         `;
-      }).join('') : '<p class="modal-intro">현재 운영할 동료가 없어요. 영입·이적 탭에서 새 멤버를 데려오세요!</p>'}
+      }).join('') : '<p class="modal-intro">현재 운영할 동료가 없어요. 영입·이적 탭이나 라이벌 보스전에서 새 멤버를 데려오세요!</p>'}
       <h3 style="margin:6px 0 0;font-size:13.5px;">📜 말랑☆스타즈 체제 연표</h3>
-      ${save.regimeHistory.length ? save.regimeHistory.slice(0, 10).map(h => `
+      ${save.regimeHistory.length ? save.regimeHistory.slice(0, 12).map(h => `
         <div class="quest-card">
           <div class="quest-top"><span style="color:var(--chusi)">[${esc(h.badge)}]</span><small style="color:var(--text-dim)">${esc(h.date)}</small></div>
           <small style="color:#f3ebff;font-size:11.5px;">${esc(h.text)}</small>
         </div>
-      `).join('') : '<p class="modal-intro">신체제 영입·이적·졸업 기록이 이곳에 연표로 남습니다.</p>'}
+      `).join('') : '<p class="modal-intro">신체제 영입·이적·졸업·보스전 기록이 연표로 쌓입니다.</p>'}
     `;
   }
 
-  openModal('NEW REGIME & DECK', '신체제 · 덱 편성 & 운영', summaryHtml + bodyHtml);
+  openModal('NEW REGIME & DIPLOMACY', '신체제 · 덱 & 라이벌 외교', summaryHtml + bodyHtml);
 
   $('modal-body').querySelectorAll('[data-rtab]').forEach(btn => {
     btn.addEventListener('click', () => openSquadModal(btn.dataset.rtab));
   });
-
   $('modal-body').querySelectorAll('[data-toggle-idol]').forEach(btn => {
     btn.addEventListener('click', () => {
       const id = btn.dataset.toggleIdol;
       if (id === 'chusi') return;
-      if (save.selectedSquad.includes(id)) {
-        save.selectedSquad = save.selectedSquad.filter(x => x !== id);
-      } else if (save.selectedSquad.length < 4) {
-        save.selectedSquad.push(id);
-      }
+      if (save.selectedSquad.includes(id)) save.selectedSquad = save.selectedSquad.filter(x => x !== id);
+      else if (save.selectedSquad.length < 4) save.selectedSquad.push(id);
       persist();
       updateHome();
       openSquadModal('deck');
     });
   });
-
   $('modal-body').querySelectorAll('[data-recruit-idol]').forEach(btn => {
     btn.addEventListener('click', () => {
-      const id = btn.dataset.recruitIdol;
-      const res = recruitMember(save, id);
-      if (!res.ok) {
-        toast(res.reason);
-        return;
-      }
+      const res = recruitMember(save, btn.dataset.recruitIdol);
+      if (!res.ok) { toast(res.reason); return; }
       if (save.settings.sound) audio?.cue('join');
       addNews(`신체제 ${res.verb}!`, res.message);
       persist();
@@ -778,7 +949,6 @@ function openSquadModal(tab = regimeTab) {
       openSquadModal('deck');
     });
   });
-
   $('modal-body').querySelectorAll('[data-life]').forEach(btn => {
     btn.addEventListener('click', () => {
       const [action, id] = btn.dataset.life.split(':');
@@ -788,11 +958,7 @@ function openSquadModal(tab = regimeTab) {
       else if (action === 'graduate') res = graduateMember(save, id);
       else if (action === 'transfer') res = transferOutMember(save, id);
       else if (action === 'release') res = releaseMember(save, id);
-
-      if (!res.ok) {
-        toast(res.reason);
-        return;
-      }
+      if (!res.ok) { toast(res.reason); return; }
       if (save.settings.sound) audio?.cue(action === 'graduate' ? 'clear' : action === 'resume' ? 'join' : 'cheki');
       addNews('말랑☆스타즈 운영 공지', res.message);
       persist();
@@ -803,27 +969,50 @@ function openSquadModal(tab = regimeTab) {
   });
 }
 
-function openChaptersModal() {
+// 20-Chapter 4-Act Story Selector!
+function openChaptersModal(act = chapterAct) {
+  chapterAct = act;
   const maxUnlocked = Math.min(CHAPTERS.length - 1, save.clearedChapters.length);
+  const actList = CHAPTERS.filter(ch => ch.act === act);
+  const actTitles = {
+    1: 'ACT 1 (1~5) · 홍대 지하 2층 → 단독 만석',
+    2: 'ACT 2 (6~10) · 네온☆블레이드 격돌!',
+    3: 'ACT 3 (11~15) · 크림슨♥하츠 록 전쟁!',
+    4: 'ACT 4 (16~20) · 이클립스✦문 최종 왕좌전!'
+  };
+
   const html = `
-    <p class="modal-intro">관객 3명 지하 라이브하우스에서 단독 만석 공연까지! 클리어한 챕터는 언제든 다시 뛸 수 있어요.</p>
-    ${CHAPTERS.map((ch, idx) => {
+    <div class="tab-bar">
+      <button class="tab-btn ${act === 1 ? 'active' : ''}" data-act="1">ACT 1</button>
+      <button class="tab-btn ${act === 2 ? 'active' : ''}" data-act="2">ACT 2</button>
+      <button class="tab-btn ${act === 3 ? 'active' : ''}" data-act="3">ACT 3</button>
+      <button class="tab-btn ${act === 4 ? 'active' : ''}" data-act="4">ACT 4</button>
+    </div>
+    <p class="modal-intro"><b>${actTitles[act]}</b> · 총 ${save.clearedChapters.length} / ${CHAPTERS.length} 클리어</p>
+    ${actList.map(ch => {
+      const idx = ch.number - 1;
       const unlocked = idx <= maxUnlocked;
       const cleared = save.clearedChapters.includes(idx);
+      const rTeam = ch.boss?.rivalTeamId ? RIVAL_TEAMS[ch.boss.rivalTeamId] : null;
+      const rAff = rTeam ? AFFINITIES[rTeam.affinity] : null;
       return `
         <article class="list-card ${unlocked ? '' : 'locked'}">
-          <div class="card-thumb" style="border:2px solid ${ch.theme.accent}">CH.${ch.number}</div>
+          <div class="card-thumb" style="border:2px solid ${ch.theme.accent};font-size:13px;font-weight:900;">CH.${ch.number}</div>
           <div class="card-info">
             <span class="chip-tag" style="background:${ch.theme.accent}">${cleared ? 'CLEAR ✓' : unlocked ? '도전 가능' : '잠금'}</span>
+            ${rTeam ? `<span class="chip-tag" style="background:${rTeam.color}">⚔️ ${rTeam.name} (${rAff.icon}${rAff.name})</span>` : ''}
             <strong>${ch.title}</strong>
-            <small>${ch.venue} · ${ch.subtitle}</small>
+            <small>${ch.subtitle}</small>
           </div>
           ${unlocked ? `<button class="btn-mini" data-play-ch="${idx}">출격</button>` : ''}
         </article>
       `;
     }).join('')}
   `;
-  openModal('STORY MODE', '스토리 챕터 선택', html);
+  openModal('20-CHAPTER STORY', '스토리 챕터 선택 (1~20)', html);
+  $('modal-body').querySelectorAll('[data-act]').forEach(btn => {
+    btn.addEventListener('click', () => openChaptersModal(Number(btn.dataset.act)));
+  });
   $('modal-body').querySelectorAll('[data-play-ch]').forEach(btn => {
     btn.addEventListener('click', () => launchStoryChapter(Number(btn.dataset.playCh), true));
   });
@@ -836,14 +1025,17 @@ function openAlbumModal(tab = albumTab) {
     content = IDOL_IDS.map(id => {
       const m = IDOLS[id];
       const st = save.memberStates[id];
+      const aff = AFFINITIES[m.affinity];
+      const tr = TRAITS[m.trait];
       const known = st && st.status !== 'locked';
       const meta = MEMBER_STATUS_META[st?.status || 'locked'];
       return `
         <article class="list-card ${known ? '' : 'locked'}">
           <div class="card-thumb"><img src="${m.sprite}" alt="${m.name}"></div>
           <div class="card-info">
-            <span class="chip-tag" style="background:${m.color}">${m.colorName} · ${meta.label}</span>
-            <strong>${m.name} (${m.en}) ${st?.graduatedOnce ? '🎓' : ''}</strong>
+            <span class="chip-tag" style="background:${aff.color}">${aff.icon}${aff.name}</span>
+            <span class="chip-tag" style="background:${meta.color}">${meta.label}</span>
+            <strong>${m.name} (${m.en}) · ${tr.icon}${tr.name}</strong>
             <small>${known ? `${m.profile}<br><em>"${m.quote}"</em>` : `${m.origin} · 신체제·덱에서 영입 시 해금`}</small>
           </div>
         </article>
@@ -852,12 +1044,14 @@ function openAlbumModal(tab = albumTab) {
   } else if (tab === 'otaku') {
     content = OTAKU_IDS.map(id => {
       const o = OTAKU_TYPES[id];
+      const aff = AFFINITIES[o.affinity];
       const found = save.foundOtaku.includes(id);
       return `
         <article class="list-card ${found ? '' : 'locked'}">
           <div class="card-thumb" style="border:2px solid ${o.color}">${found ? '🔦' : '❓'}</div>
           <div class="card-info">
             <span class="chip-tag" style="background:${o.color}">${o.badge}</span>
+            <span class="chip-tag" style="background:${aff.color}">${aff.icon}${aff.name}</span>
             <strong>${found ? o.name : '미발견 오타'}</strong>
             <small>${found ? o.desc : '라이브 현장에서 만나면 도감에 기록돼요!'}</small>
           </div>
@@ -867,9 +1061,8 @@ function openAlbumModal(tab = albumTab) {
   } else if (tab === 'items') {
     content = ITEM_IDS.map(id => {
       const it = ITEM_TYPES[id];
-      const found = save.foundItems.includes(id);
       return `
-        <article class="list-card ${found ? '' : 'locked'}">
+        <article class="list-card">
           <div class="card-thumb" style="border:2px solid ${it.color}">✨</div>
           <div class="card-info">
             <span class="chip-tag" style="background:${it.color}">${it.sound}</span>
@@ -889,7 +1082,7 @@ function openAlbumModal(tab = albumTab) {
           <div class="card-info">
             <span class="chip-tag" style="background:${g.color}">${g.tag}</span>
             <strong>${found ? g.name : '아직 미획득 체키/굿즈'}</strong>
-            <small>${found ? g.desc : '스토리·신체제·무한 투어를 즐기며 모아보세요!'}</small>
+            <small>${found ? g.desc : '20챕터 스토리·라이벌 보스전·무한 투어에서 모아보세요!'}</small>
           </div>
         </article>
       `;
@@ -899,7 +1092,7 @@ function openAlbumModal(tab = albumTab) {
   const html = `
     <div class="tab-bar">
       <button class="tab-btn ${tab === 'idols' ? 'active' : ''}" data-tab="idols">멤버 (${IDOL_IDS.length})</button>
-      <button class="tab-btn ${tab === 'otaku' ? 'active' : ''}" data-tab="otaku">오타 (${save.foundOtaku.length}/6)</button>
+      <button class="tab-btn ${tab === 'otaku' ? 'active' : ''}" data-tab="otaku">오타 (${save.foundOtaku.length}/${OTAKU_IDS.length})</button>
       <button class="tab-btn ${tab === 'items' ? 'active' : ''}" data-tab="items">아이템</button>
       <button class="tab-btn ${tab === 'goods' ? 'active' : ''}" data-tab="goods">체키 (${save.foundGoods.length}/${GOODS_COLLECTION.length})</button>
     </div>
@@ -955,7 +1148,7 @@ function openArchiveModal() {
         <div class="quest-top"><span>${esc(n.title)}</span><small style="color:var(--text-dim)">${esc(n.date)}</small></div>
         <small style="color:var(--text-dim);font-size:11.5px;">${esc(n.detail)}</small>
       </div>
-    `).join('') : '<p class="modal-intro">라이브 중 새로운 발견과 신체제 소식이 조용히 여기에 쌓여요.</p>'}
+    `).join('') : '<p class="modal-intro">라이브 중 새로운 발견과 대반 외교 소식이 여기에 쌓여요.</p>'}
   `;
   openModal('ARCHIVE', '오늘의 운세 & 모아보기', html);
 }
@@ -979,36 +1172,25 @@ function openSettingsModal() {
       <input type="checkbox" id="set-haptics" ${save.settings.haptics ? 'checked' : ''}>
     </label>
     <div class="quest-card">
-      <strong style="font-size:13px;">신체제(新体制) &amp; 플레이 가이드</strong>
+      <strong style="font-size:13px;">상성 · 라이벌 보스전 가이드</strong>
       <small style="display:block;color:var(--text-dim);margin-top:4px;line-height:1.5;">
-        • <b>좌우 드래그(또는 ←/→, A/D)</b>로 레스를 쏘며 오타들을 입덕시키세요.<br>
-        • <b>👑 신체제·덱</b>에서 스카우트 티켓(🎫)으로 신규 2기생·이적 에이스 5명을 영입하고 4인 덱 시너지를 조합하세요.<br>
-        • 멤버 <b>휴지(복귀 시 +25% 버프)</b>, <b>졸업(영구 점수 +8% 레거시)</b>, <b>이적(이적료 환급)</b>, <b>방출(전액 환급 + 피버 50% 시작)</b>이 자유롭고 언제든 재영입할 수 있어요!
+        • <b>속성 상성</b>: ☀해피 &gt; 🌙몽환 &gt; 🔥열정 &gt; ❄쿨 &gt; ☀해피 (✨팝 만능).<br>
+        • <b>라이벌 보스전 승리 시</b>: 흔들린 상대 멤버에게 <b>영입 제의</b>(수락/거절) 또는 <b>쿨하게 배웅</b>(호감도 대폭 UP!)·<b>오시헨 흡수</b>를 선택하세요!<br>
+        • <b>보스전 패배 시</b>: 오타 일부가 오시헨되고, 의리파가 아닌 동료가 라이벌 팀으로 이적할 수 있습니다(다시 이기면 탈환 가능!).
       </small>
     </div>
   `;
   openModal('SETTINGS', '라이브 설정 & 가이드', html);
 
-  $('set-sound').addEventListener('change', e => {
-    save.settings.sound = e.target.checked;
-    syncAudioSettings();
-    persist();
-  });
-  $('set-bgm').addEventListener('change', e => {
-    save.settings.bgm = e.target.checked;
-    syncAudioSettings();
-    persist();
-  });
+  $('set-sound').addEventListener('change', e => { save.settings.sound = e.target.checked; syncAudioSettings(); persist(); });
+  $('set-bgm').addEventListener('change', e => { save.settings.bgm = e.target.checked; syncAudioSettings(); persist(); });
   $('set-vol').addEventListener('input', e => {
     save.settings.volume = Number(e.target.value) / 100;
     $('vol-out').textContent = `${e.target.value}%`;
     syncAudioSettings();
     persist();
   });
-  $('set-haptics').addEventListener('change', e => {
-    save.settings.haptics = e.target.checked;
-    persist();
-  });
+  $('set-haptics').addEventListener('change', e => { save.settings.haptics = e.target.checked; persist(); });
 }
 
 // Input binding
@@ -1046,23 +1228,12 @@ window.addEventListener('keydown', e => {
     else if (screen === 'pause') resumeGame();
     return;
   }
-  if (screen === 'story' && (e.key === ' ' || e.key === 'Enter')) {
-    e.preventDefault();
-    story.advance();
-    return;
-  }
-  if (screen === 'cheki' && (e.key === ' ' || e.key === 'Enter')) {
-    e.preventDefault();
-    triggerChekiTap();
-    return;
-  }
+  if (screen === 'story' && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); story.advance(); return; }
+  if (screen === 'cheki' && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); triggerChekiTap(); return; }
   if (screen !== 'play') return;
   if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') engine.setKeyMove('left', true);
   if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') engine.setKeyMove('right', true);
-  if (e.key === ' ' || e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') {
-    e.preventDefault();
-    engine.triggerBurst(false);
-  }
+  if (e.key === ' ' || e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') { e.preventDefault(); engine.triggerBurst(false); }
 });
 
 window.addEventListener('keyup', e => {
@@ -1075,7 +1246,7 @@ $('story-play-btn').addEventListener('click', () => launchStoryChapter(nextStory
 $('tour-play-btn').addEventListener('click', () => launchTour(Boolean(save.tourResume)));
 $('home-fortune-btn').addEventListener('click', openArchiveModal);
 $('nav-squad').addEventListener('click', () => openSquadModal(hasAffordableRecruit() ? 'scout' : 'deck'));
-$('nav-chapters').addEventListener('click', openChaptersModal);
+$('nav-chapters').addEventListener('click', () => openChaptersModal(CHAPTERS[nextStoryChapterIndex()]?.act || 1));
 $('nav-album').addEventListener('click', () => openAlbumModal('idols'));
 $('nav-archive').addEventListener('click', openArchiveModal);
 $('home-settings-btn').addEventListener('click', openSettingsModal);
@@ -1094,9 +1265,7 @@ $('hud-sound-btn').addEventListener('click', () => {
 $('hud-pause-btn').addEventListener('click', pauseGame);
 $('news-btn').addEventListener('click', openArchiveModal);
 $('burst-btn').addEventListener('click', () => {
-  if (!engine.triggerBurst(false)) {
-    toast('피버 100%가 되면 터뜨릴 수 있어요!');
-  }
+  if (!engine.triggerBurst(false)) toast('피버 100%가 되면 터뜨릴 수 있어요!');
 });
 
 $('cheki-tap-btn').addEventListener('click', triggerChekiTap);
@@ -1112,13 +1281,9 @@ $('pause-finish-btn').addEventListener('click', () => {
   save.tourResume = null;
   persist();
   handleStageFail({
-    kind: 'tour',
-    waveIndex: s.waveIndex,
-    score: s.score,
-    fans: s.fans,
-    maxCombo: s.maxCombo,
-    chekiCount: s.chekiCount,
-    wavesCleared: s.wavesCleared
+    kind: 'tour', waveIndex: s.waveIndex, score: s.score, fans: s.fans,
+    maxCombo: s.maxCombo, chekiCount: s.chekiCount, wavesCleared: s.wavesCleared,
+    rivalTeamId: null, activeSquad: [...s.squad]
   });
 });
 
@@ -1136,16 +1301,10 @@ document.addEventListener('visibilitychange', () => {
 function loop(now) {
   const dt = Math.min(0.05, Math.max(0, (now - lastFrame) / 1000));
   lastFrame = now;
-
   engine.step(dt);
   renderer.render(engine, dt);
-
-  if (screen === 'play') {
-    updatePlayHUD();
-  } else if (screen === 'cheki') {
-    $('cheki-timer').textContent = `${Math.max(0, engine.state.chekiTimer).toFixed(1)}s`;
-  }
-
+  if (screen === 'play') updatePlayHUD();
+  else if (screen === 'cheki') $('cheki-timer').textContent = `${Math.max(0, engine.state.chekiTimer).toFixed(1)}s`;
   requestAnimationFrame(loop);
 }
 
@@ -1153,6 +1312,8 @@ syncAudioSettings();
 updateHome();
 setScreen('home');
 if (loaded.migratedFromV1) {
-  toast(`신체제 업데이트! 기존 기록 유지 · 🎫 ${loaded.grantedTickets}장 소급 지급!`);
+  toast(`신체제 & 20챕터 업데이트! 기존 기록 유지 · 🎫 ${loaded.grantedTickets}장 소급 지급!`);
+} else if (loaded.migratedToV3) {
+  toast('20챕터 & 3대 라이벌 팀 보스전 업데이트 완료! 기존 기록 100% 유지!');
 }
 requestAnimationFrame(loop);
