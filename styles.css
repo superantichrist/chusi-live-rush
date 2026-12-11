@@ -309,6 +309,29 @@ body {
   box-shadow: 0 0 10px var(--chusi);
 }
 
+.update-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1.5px solid #ffe875;
+  background: linear-gradient(135deg, #ff7b00 0%, #ff4f8b 100%);
+  color: #fff;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 900;
+  cursor: pointer;
+  box-shadow: 0 6px 20px rgba(255, 79, 139, 0.45);
+  animation: burstPulse 1.3s ease-in-out infinite;
+}
+
+.update-pill:active {
+  transform: scale(0.95);
+}
+
 .home-stage-showcase {
   position: relative;
   flex: 1;

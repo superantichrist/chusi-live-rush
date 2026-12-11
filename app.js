@@ -1689,6 +1689,7 @@ $('modal-backdrop').addEventListener('click', e => { if (e.target === $('modal-b
 
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && screen === 'play') pauseGame();
+  else if (!document.hidden && screen === 'home') checkForNewAppVersion();
 });
 
 let lastRelayPush = 0;
@@ -1712,7 +1713,18 @@ function loop(now) {
 
 window.addEventListener('beforeunload', () => relay.disconnect({ keepDisabled: false }));
 
-// iOS Home Screen Web App cache-freshness check (preserves 100% of localStorage save!)
+// iOS Home Screen Web App version check — shows a glowing Version-Up button on Home when an update is available!
+let pendingRemoteVersion = '';
+
+function applyAppUpdate(targetVer = pendingRemoteVersion) {
+  persist();
+  const u = new URL(window.location.href);
+  u.searchParams.set('v', `${targetVer || 'latest'}_${Date.now()}`);
+  window.location.replace(u.toString());
+}
+
+$('home-update-btn')?.addEventListener('click', () => applyAppUpdate(pendingRemoteVersion));
+
 async function checkForNewAppVersion() {
   if (!/^https?:$/.test(window.location.protocol)) return;
   const localVer = document.documentElement.dataset.appVersion || '';
@@ -1723,11 +1735,15 @@ async function checkForNewAppVersion() {
     const html = await res.text();
     const match = html.match(/data-app-version="([^"]+)"/);
     const remoteVer = match?.[1];
-    if (remoteVer && remoteVer !== localVer && sessionStorage.getItem('chusi.reloadedFor') !== remoteVer) {
-      sessionStorage.setItem('chusi.reloadedFor', remoteVer);
-      const u = new URL(window.location.href);
-      u.searchParams.set('v', remoteVer);
-      window.location.replace(u.toString());
+    const btn = $('home-update-btn');
+    if (remoteVer && remoteVer !== localVer) {
+      pendingRemoteVersion = remoteVer;
+      if (btn) {
+        btn.hidden = false;
+        btn.textContent = `🚀 새 버전 v${remoteVer} 업데이트! (저장 100% 유지)`;
+      }
+    } else if (btn) {
+      btn.hidden = true;
     }
   } catch (_) {}
 }
