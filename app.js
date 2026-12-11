@@ -1053,11 +1053,12 @@ function renderRelayModalBody(snap = relay.getSnapshot()) {
     ? snap.peers.map(p => {
         const squadNames = (p.squad || ['chusi']).map(id => IDOLS[id]?.name || id).join('·');
         const modeTag = p.mode === 'play' ? (p.bossActive ? '⚔️ 보스전 중!' : '🎤 라이브 중!') : '🏠 로비';
+        const feverTag = p.mode === 'play' ? ` · ⚡피버 ${p.fever || 0}%` : '';
         return `
           <article class="relay-peer-card">
             <div>
               <strong>${esc(p.name)} <span style="color:var(--luna);font-size:11px;">${modeTag}</span></strong>
-              <small>${esc(p.stage)} · 덱: ${esc(squadNames)}${p.nekaWins ? ` · 👑네카×${p.nekaWins}` : ''}</small>
+              <small>${esc(p.stage)}${feverTag} · 덱: ${esc(squadNames)}${p.nekaWins ? ` · 👑네카×${p.nekaWins}` : ''}</small>
             </div>
             <div class="relay-peer-score">
               <b>${p.score.toLocaleString('ko-KR')}점</b>
