@@ -97,75 +97,6 @@ let regimeTab = 'deck';
 let chapterAct = 1;
 let resultPrimaryAction = null;
 let resultSecondaryAction = null;
-let lastMoodCardAt = 0;
-let lastMoodCardText = '';
-const moodCardTimers = new Set();
-
-function clearCrowdFeed() {
-  for (const t of moodCardTimers) clearTimeout(t);
-  moodCardTimers.clear();
-  lastMoodCardAt = 0;
-  lastMoodCardText = '';
-  const feed = $('crowd-feed');
-  if (feed) {
-    feed.innerHTML = '';
-    feed.hidden = true;
-  }
-}
-
-function pushCrowdMoodCard(ev) {
-  const feed = $('crowd-feed');
-  if (!feed || screen !== 'play') return;
-  const now = performance.now();
-  const priority = ev.priority || 1;
-  // Keep readable pacing: low/mid priority respects 1.15s spacing; urgent (priority 3) appears immediately!
-  if (priority < 3 && now - lastMoodCardAt < 1150) return;
-  const dedupKey = `${ev.otakuType}:${ev.stage}:${ev.text}`;
-  if (dedupKey === lastMoodCardText && now - lastMoodCardAt < 2800) return;
-
-  lastMoodCardAt = now;
-  lastMoodCardText = dedupKey;
-  feed.hidden = false;
-
-  const card = document.createElement('div');
-  const toneClass = ev.stage === 'relay'
-    ? 'mood-relay'
-    : ev.stage === 'revive'
-      ? 'mood-grit'
-      : (ev.stage === 'tempted' || ev.stage === 'stolen')
-        ? 'mood-alert'
-        : (ev.stage === 'rescued' || ev.stage === 'converted')
-          ? 'mood-good'
-          : '';
-  card.className = `mood-card ${toneClass}`.trim();
-  const shiftTag = `${ev.transition || '💬'} ${ev.stageLabel || '반응'}`;
-  card.innerHTML = `
-    <div class="mood-card-head">
-      <span class="mood-shift-pill">${esc(shiftTag)}</span>
-      <span class="mood-otaku-name">${esc(ev.otakuName || '관객')}</span>
-    </div>
-    <div class="mood-card-quote">"${esc(ev.text || '')}"</div>
-  `;
-
-  feed.appendChild(card);
-  // Keep at most 2 crisp cards visible so the stage stays clean and readable
-  while (feed.children.length > 2) {
-    feed.removeChild(feed.firstElementChild);
-  }
-
-  const holdMs = priority >= 3 ? 4600 : 3900;
-  const fadeTimer = setTimeout(() => {
-    moodCardTimers.delete(fadeTimer);
-    card.classList.add('is-fading');
-    const rmTimer = setTimeout(() => {
-      moodCardTimers.delete(rmTimer);
-      card.remove();
-      if (feed.children.length === 0) feed.hidden = true;
-    }, 460);
-    moodCardTimers.add(rmTimer);
-  }, holdMs);
-  moodCardTimers.add(fadeTimer);
-}
 
 function persist() {
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (_) {}
@@ -297,15 +228,7 @@ function onRelayUpdate(snap) {
 
 function onRelayLiveEvent(ev) {
   if (screen === 'play') {
-    pushCrowdMoodCard({
-      otakuType: 'relay',
-      otakuName: ev.name,
-      stage: 'relay',
-      transition: '📡',
-      stageLabel: '실시간 중계',
-      text: ev.text,
-      priority: 3
-    });
+    toast(`📡 ${ev.name}: ${ev.text}`);
   }
 }
 
@@ -313,15 +236,7 @@ function onRelayCheer(cheer) {
   if (screen === 'play') {
     engine.receiveExternalCheer(cheer.name, cheer.text);
     if (save.settings.sound) audio?.cue('perfect');
-    pushCrowdMoodCard({
-      otakuType: 'relay',
-      otakuName: cheer.name,
-      stage: 'relay',
-      transition: '📣',
-      stageLabel: '실시간 응원!',
-      text: `${cheer.text} (피버 +12%!)`,
-      priority: 3
-    });
+    toast(`📣 ${cheer.name} 응원: "${cheer.text}" (피버 +12%!)`);
   } else {
     if (save.settings.sound) audio?.cue('perfect');
     toast(`📣 ${cheer.name}님의 앙코르 응원: "${cheer.text}"`);
@@ -339,7 +254,6 @@ function setScreen(next) {
   $('result-screen').hidden = next !== 'result';
   if (next !== 'play') {
     $('drag-hint').hidden = true;
-    clearCrowdFeed();
     audio?.stopBgm();
   }
   updateNewsBadge();
@@ -562,9 +476,6 @@ function onEngineEvent(ev) {
     const g = IDOLS[ev.idolId];
     addNews(`투어 깜짝 게스트 ${g.name}!`, `${g.origin} · 신체제·덱에서 정식 영입할 수 있어요!`);
   }
-  if (ev.type === 'otaku_mood') {
-    pushCrowdMoodCard(ev);
-  }
   if (ev.type === 'chusi_revive') {
     sfx('uo');
     if (save.settings.haptics && navigator.vibrate) navigator.vibrate([25, 30, 45]);
@@ -667,7 +578,6 @@ function launchStoryChapter(chapterIndex, playPreStory = true) {
   const ch = CHAPTERS[chapterIndex];
   const beginStage = () => {
     activateAudio(true);
-    clearCrowdFeed();
     const opts = buildRunOptions();
     engine.startStory(chapterIndex, save.selectedSquad, dailyFortune(), opts);
     setScreen('play');
@@ -687,7 +597,6 @@ function launchStoryChapter(chapterIndex, playPreStory = true) {
 function launchTour(useResume = true) {
   closeModal();
   activateAudio(true);
-  clearCrowdFeed();
   const resume = useResume ? save.tourResume : null;
   const run = resume?.tourRun ? makeTourRun(resume.tourRun) : makeTourRun();
   const opts = buildRunOptions();
