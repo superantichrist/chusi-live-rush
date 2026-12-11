@@ -44,6 +44,7 @@
         <span class="meta-chip" id="hud-cheki">📸 체키권 0</span>
         <span class="meta-chip grit-chip" id="hud-grit" hidden>🔥 승부욕 ON</span>
         <span class="meta-chip neka-chip" id="hud-neka" hidden>👑 네카 탐색</span>
+        <button class="relay-hud-btn" id="hud-relay-btn" type="button" hidden>📡 동접 1 · 📣응원</button>
         <button class="news-pill" id="news-btn" type="button" hidden>새소식 <span id="news-count">0</span></button>
       </div>
     </header>
@@ -71,7 +72,10 @@
     <!-- Home Screen -->
     <section class="screen home-screen" id="home-screen" aria-label="메인 화면">
       <div class="home-topbar">
-        <span class="brand-tag">✨ UNDERGROUND IDOL ACTION</span>
+        <button class="relay-pill" id="home-relay-btn" type="button" aria-label="실시간 무서버 라이브 중계 열기">
+          <span class="relay-dot" id="relay-dot"></span>
+          <span id="home-relay-text">📡 LIVE 연결중</span>
+        </button>
         <div class="home-top-actions">
           <button class="icon-btn" id="home-sound-btn" type="button" aria-label="소리 설정">🔊</button>
           <button class="icon-btn" id="home-settings-btn" type="button" aria-label="설정">⚙</button>

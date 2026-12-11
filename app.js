@@ -18,6 +18,13 @@ import { LiveRushEngine, STAGE_W, NEKA_LANES } from './engine.js';
 import { StageRenderer } from './renderer.js';
 import { StoryPlayer } from './story.js';
 import {
+  LiveRelay,
+  DEFAULT_ROOM_CODE,
+  sanitizeRoomCode,
+  sanitizeNickname,
+  generateDefaultNickname
+} from './live-relay.js';
+import {
   SAVE_KEY,
   migrateAndNormalizeSave,
   syncUnlockedList,
@@ -55,10 +62,30 @@ function loadSaveSafe() {
 
 const loaded = loadSaveSafe();
 const save = loaded.save;
+if (!save.relay) save.relay = { enabled: true, nickname: '', roomCode: DEFAULT_ROOM_CODE };
+if (!save.relay.nickname) {
+  save.relay.nickname = generateDefaultNickname();
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (_) {}
+}
+// Support direct room invite links: ?room=NEKA77
+try {
+  const urlRoom = new URLSearchParams(window.location.search).get('room');
+  if (urlRoom) {
+    save.relay.roomCode = sanitizeRoomCode(urlRoom);
+    save.relay.enabled = true;
+  }
+} catch (_) {}
+
 const audio = window.LiveRushAudio;
 const renderer = new StageRenderer($('stage-canvas'));
 const engine = new LiveRushEngine(onEngineEvent);
 const story = new StoryPlayer($('story-screen'));
+let relayModalOpen = false;
+const relay = new LiveRelay({
+  onUpdate: onRelayUpdate,
+  onLiveEvent: onRelayLiveEvent,
+  onCheer: onRelayCheer
+});
 
 let screen = 'home';
 let dragging = false;
@@ -101,13 +128,15 @@ function pushCrowdMoodCard(ev) {
   feed.hidden = false;
 
   const card = document.createElement('div');
-  const toneClass = ev.stage === 'revive'
-    ? 'mood-grit'
-    : (ev.stage === 'tempted' || ev.stage === 'stolen')
-      ? 'mood-alert'
-      : (ev.stage === 'rescued' || ev.stage === 'converted')
-        ? 'mood-good'
-        : '';
+  const toneClass = ev.stage === 'relay'
+    ? 'mood-relay'
+    : ev.stage === 'revive'
+      ? 'mood-grit'
+      : (ev.stage === 'tempted' || ev.stage === 'stolen')
+        ? 'mood-alert'
+        : (ev.stage === 'rescued' || ev.stage === 'converted')
+          ? 'mood-good'
+          : '';
   card.className = `mood-card ${toneClass}`.trim();
   const shiftTag = `${ev.transition || '💬'} ${ev.stageLabel || '반응'}`;
   card.innerHTML = `
@@ -211,6 +240,94 @@ function activateAudio(startMusic = false) {
   if (startMusic && save.settings.sound && save.settings.bgm) audio?.startBgm(false);
 }
 
+function getLocalRelayState() {
+  const s = engine.state;
+  const stageLabel = screen === 'play' || screen === 'pause' || screen === 'cheki'
+    ? (s.kind === 'story' ? `CH.${s.stageConfig?.number || 1} ${s.bossActive ? '보스전!' : '라이브'}` : `투어 W.${s.waveIndex + 1}`)
+    : '로비 대기 중';
+  return {
+    mode: screen,
+    stage: stageLabel,
+    score: screen === 'home' ? save.bestScore : s.score,
+    fans: screen === 'home' ? save.bestFans : s.fans,
+    combo: screen === 'play' ? s.combo : 0,
+    squad: screen === 'play' ? s.squad : save.selectedSquad,
+    nekaWins: screen === 'play' ? s.nekaWins : (save.nekaWins || 0),
+    fever: screen === 'play' ? s.fever : 0,
+    bossActive: screen === 'play' && s.bossActive
+  };
+}
+
+function updateRelayBadges(snap = relay.getSnapshot()) {
+  const pill = $('home-relay-btn');
+  const txt = $('home-relay-text');
+  if (pill && txt) {
+    pill.classList.toggle('is-online', snap.status === 'online');
+    pill.classList.toggle('is-connecting', snap.status === 'connecting');
+    pill.classList.toggle('is-local', snap.status === 'local-only');
+    if (!snap.enabled) {
+      txt.textContent = '📡 LIVE OFF';
+    } else if (snap.status === 'connecting') {
+      txt.textContent = '📡 LIVE 연결중…';
+    } else if (snap.status === 'online') {
+      const roomTag = snap.roomCode === DEFAULT_ROOM_CODE ? '' : ` [${snap.roomCode}]`;
+      txt.textContent = `📡 LIVE ${snap.onlineCount}명${roomTag}`;
+    } else if (snap.status === 'local-only') {
+      txt.textContent = `📡 로컬 ${snap.onlineCount}명`;
+    } else {
+      txt.textContent = '📡 LIVE 재시도';
+    }
+  }
+  const hudBtn = $('hud-relay-btn');
+  if (hudBtn) {
+    const showHud = snap.enabled && snap.peerCount > 0 && screen === 'play';
+    hudBtn.hidden = !showHud;
+    if (showHud) {
+      hudBtn.textContent = `📡 동접 ${snap.onlineCount}명 · 📣응원`;
+    }
+  }
+}
+
+function onRelayUpdate(snap) {
+  updateRelayBadges(snap);
+  if (relayModalOpen && !$('modal-backdrop').hidden) {
+    renderRelayModalBody(snap);
+  }
+}
+
+function onRelayLiveEvent(ev) {
+  if (screen === 'play') {
+    pushCrowdMoodCard({
+      otakuType: 'relay',
+      otakuName: ev.name,
+      stage: 'relay',
+      transition: '📡',
+      stageLabel: '실시간 중계',
+      text: ev.text,
+      priority: 3
+    });
+  }
+}
+
+function onRelayCheer(cheer) {
+  if (screen === 'play') {
+    engine.receiveExternalCheer(cheer.name, cheer.text);
+    if (save.settings.sound) audio?.cue('perfect');
+    pushCrowdMoodCard({
+      otakuType: 'relay',
+      otakuName: cheer.name,
+      stage: 'relay',
+      transition: '📣',
+      stageLabel: '실시간 응원!',
+      text: `${cheer.text} (피버 +12%!)`,
+      priority: 3
+    });
+  } else {
+    if (save.settings.sound) audio?.cue('perfect');
+    toast(`📣 ${cheer.name}님의 앙코르 응원: "${cheer.text}"`);
+  }
+}
+
 function setScreen(next) {
   screen = next;
   $('game-shell').dataset.screen = next;
@@ -226,6 +343,8 @@ function setScreen(next) {
     audio?.stopBgm();
   }
   updateNewsBadge();
+  updateRelayBadges();
+  relay.publishState(getLocalRelayState());
 }
 
 function nextStoryChapterIndex() {
@@ -423,10 +542,12 @@ function onEngineEvent(ev) {
   if (ev.type === 'uo_burst') {
     sfx('uo');
     if (save.settings.haptics && navigator.vibrate) navigator.vibrate([18, 25, 25]);
+    relay.publishEvent('uo_burst', '🧡 울트라 오렌지(UO) 버스트 폭발!!', { score: engine.state.score });
   }
   if (ev.type === 'fever') {
     sfx('fever');
     if (save.settings.haptics && navigator.vibrate) navigator.vibrate([15, 20, 20]);
+    if (ev.unit) relay.publishEvent('fever', `✨ ${ev.count}인 유닛 합동 피버 돌입!`, { score: engine.state.score });
   }
   if (ev.type === 'mix_call') {
     sfx('mix');
@@ -449,6 +570,7 @@ function onEngineEvent(ev) {
     if (save.settings.haptics && navigator.vibrate) navigator.vibrate([25, 30, 45]);
     toast(`🔥 츄시의 승부욕 발동!! 컨디션 ♥${ev.hp}/${ev.maxHp} 회복!`);
     addNews('🔥 츄시의 승부욕 기적 부활!', `보스전 절체절명의 위기에서 컨디션 일부 회복(${ev.hp}/${ev.maxHp})으로 반격했어요!`);
+    relay.publishEvent('chusi_revive', `🔥 츄시의 승부욕 발동! 기적의 ${ev.revives}차 부활!!`, { score: engine.state.score });
   }
   if (ev.type === 'neka_spot') {
     sfx('perfect');
@@ -461,16 +583,23 @@ function onEngineEvent(ev) {
     save.nekaHeart = Math.min(100, (save.nekaHeart ?? 50) + 7);
     persist();
     if (save.settings.haptics && navigator.vibrate) navigator.vibrate([16, 20, 24]);
+    relay.publishEvent('neka_won', '👑 전설의 오타 「네카」의 마음을 획득!!', { score: engine.state.score });
   }
   if (ev.type === 'neka_stolen') {
     sfx('hurt');
     save.nekaStolen = (save.nekaStolen || 0) + 1;
     save.nekaHeart = Math.max(0, (save.nekaHeart ?? 50) - 8);
     persist();
+    relay.publishEvent('neka_stolen', '💔 라이벌에게 네카를 뺏겼습니다…!', { score: engine.state.score });
   }
   if (ev.type === 'boss') {
     sfx('boss');
     recordDiscovery('otaku', 'frontrow');
+  }
+  if (ev.type === 'boss_clear') {
+    if (ev.rivalTeamId && RIVAL_TEAMS[ev.rivalTeamId]) {
+      relay.publishEvent('boss_clear', `⚔️ ${RIVAL_TEAMS[ev.rivalTeamId].name} 보스 격파!! (${ev.audienceShare || 50}%)`, { score: engine.state.score });
+    }
   }
   if (ev.type === 'boss_clear' && ev.kind === 'tour' && ev.rivalTeamId) {
     // Pause Endless Tour cleanly to trigger Sangokushi Post-Boss Negotiation!
@@ -509,7 +638,11 @@ function onEngineEvent(ev) {
     save.tourResume = engine.snapshot();
     persist();
   }
-  if (ev.type === 'stage_clear') handleStageClear(ev);
+  if (ev.type === 'stage_clear') {
+    const ch = CHAPTERS[ev.chapterIndex];
+    if (ch) relay.publishEvent('stage_clear', `🎉 CH.${ch.number} 클리어! (${ev.score.toLocaleString('ko-KR')}점)`, { score: ev.score });
+    handleStageClear(ev);
+  }
   if (ev.type === 'stage_fail') handleStageFail(ev);
 }
 
@@ -900,7 +1033,169 @@ function openModal(eyebrow, title, html) {
 }
 
 function closeModal() {
+  relayModalOpen = false;
   $('modal-backdrop').hidden = true;
+}
+
+// ==================== ZERO-SERVER P2P LIVE RELAY MODAL ====================
+function renderRelayModalBody(snap = relay.getSnapshot()) {
+  const statusBadge = !snap.enabled
+    ? '⚪ 중계 꺼짐 (오프라인)'
+    : snap.status === 'online'
+      ? `🟢 P2P 연결됨 · ${snap.transportName} (서버 0원)`
+      : snap.status === 'connecting'
+        ? '🟡 공개 P2P 릴레이 연결 중…'
+        : snap.status === 'local-only'
+          ? '🔵 로컬 탭 중계 활성 (외부 P2P 지연)'
+          : '🔴 연결 지연 · 방 재접속으로 재시도';
+
+  const peersHtml = snap.peers.length
+    ? snap.peers.map(p => {
+        const squadNames = (p.squad || ['chusi']).map(id => IDOLS[id]?.name || id).join('·');
+        const modeTag = p.mode === 'play' ? (p.bossActive ? '⚔️ 보스전 중!' : '🎤 라이브 중!') : '🏠 로비';
+        return `
+          <article class="relay-peer-card">
+            <div>
+              <strong>${esc(p.name)} <span style="color:var(--luna);font-size:11px;">${modeTag}</span></strong>
+              <small>${esc(p.stage)} · 덱: ${esc(squadNames)}${p.nekaWins ? ` · 👑네카×${p.nekaWins}` : ''}</small>
+            </div>
+            <div class="relay-peer-score">
+              <b>${p.score.toLocaleString('ko-KR')}점</b>
+              <span>${p.combo > 1 ? `${p.combo} COMBO` : `관객 ${p.fans}`}</span>
+            </div>
+          </article>
+        `;
+      }).join('')
+    : `<p class="modal-intro">아직 같은 방에 다른 동시 접속자가 없어요.<br>같은 URL을 새 탭이나 친구 휴대폰에서 열면 <b>서버 없이 자동으로 실시간 연결</b>됩니다!</p>`;
+
+  const feedHtml = snap.feed.length
+    ? snap.feed.slice(0, 8).map(item => `
+        <div class="quest-card">
+          <div class="quest-top">
+            <span style="color:var(--luna);font-size:12px;">${esc(item.name)}</span>
+            <small style="color:var(--text-dim);font-size:10.5px;">${new Date(item.at).toLocaleTimeString('ko-KR', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' })}</small>
+          </div>
+          <small style="color:#fff;font-size:11.5px;">${esc(item.text)}</small>
+        </div>
+      `).join('')
+    : '<p class="modal-intro">다른 플레이어의 UO 버스트, 승부욕 부활, 네카 확보, 앙코르 응원이 실시간으로 중계됩니다!</p>';
+
+  const liveArea = $('relay-live-area');
+  if (liveArea) {
+    liveArea.innerHTML = `
+      <div class="quest-card" style="border:1px solid rgba(77,225,214,0.35);">
+        <div class="quest-top">
+          <span>${esc(statusBadge)}</span>
+          <span style="color:var(--chusi)">동접 ${snap.onlineCount}명</span>
+        </div>
+        <small style="color:var(--text-dim);font-size:11px;">현재 방: <b>${snap.roomCode === DEFAULT_ROOM_CODE ? '🌐 공용 라이브하우스 (GLOBAL)' : `🔒 비공개 방 [${esc(snap.roomCode)}]`}</b></small>
+      </div>
+      <h3 style="margin:6px 0 0;font-size:13.5px;">👥 실시간 동시 라이브 목록 (${snap.peerCount}명)</h3>
+      ${peersHtml}
+      <h3 style="margin:6px 0 0;font-size:13.5px;">📡 실시간 중계 피드</h3>
+      ${feedHtml}
+    `;
+  }
+}
+
+function openRelayModal() {
+  const snap = relay.getSnapshot();
+  const html = `
+    <p class="modal-intro">
+      <b>완전 무서버 WebRTC P2P 중계!</b> 백엔드 서버 없이 같은 방에 접속한 플레이어끼리 실시간 상태·하이라이트를 중계하고 <b>📣 앙코르 응원(피버 +12%)</b>을 주고받습니다.
+    </p>
+
+    <label class="setting-row">
+      <span><strong>📡 실시간 P2P 중계 켜기</strong><small>같은 방 플레이어와 실시간 연결</small></span>
+      <input type="checkbox" id="relay-toggle" ${save.relay.enabled ? 'checked' : ''}>
+    </label>
+
+    <div class="relay-form-row">
+      <input class="relay-input" id="relay-nick-input" type="text" maxlength="14" value="${esc(save.relay.nickname)}" placeholder="프로듀서 닉네임">
+      <button class="btn-mini" id="relay-nick-save" type="button">이름 저장</button>
+    </div>
+
+    <div class="relay-form-row">
+      <input class="relay-input" id="relay-room-input" type="text" maxlength="16" value="${esc(save.relay.roomCode)}" placeholder="방 코드 (예: GLOBAL, NEKA77)">
+      <button class="btn-mini" id="relay-room-join" type="button">방 입장</button>
+    </div>
+
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+      <button class="btn btn-secondary" id="relay-global-btn" type="button" style="padding:9px 10px;font-size:12px;">🌐 공용 로비 (GLOBAL)</button>
+      <button class="btn btn-secondary" id="relay-copy-link" type="button" style="padding:9px 10px;font-size:12px;">🔗 방 초대 링크 복사</button>
+    </div>
+
+    <button class="btn btn-primary" id="relay-cheer-btn" type="button">
+      <span class="btn-main">📣 접속자 전원에게 앙코르 응원 보내기!</span>
+      <span class="btn-sub">상대방 화면에 실시간 응원 + 피버 게이지 +12% 지원!</span>
+    </button>
+
+    <div id="relay-live-area" style="display:flex;flex-direction:column;gap:8px;"></div>
+  `;
+
+  openModal('SERVERLESS P2P LIVE', '📡 실시간 무서버 라이브 중계실', html);
+  relayModalOpen = true;
+  renderRelayModalBody(snap);
+
+  $('relay-toggle').addEventListener('change', (e) => {
+    save.relay.enabled = e.target.checked;
+    persist();
+    if (save.relay.enabled) {
+      relay.connect({ roomCode: save.relay.roomCode, nickname: save.relay.nickname, initialState: getLocalRelayState() });
+      toast('📡 실시간 P2P 중계 연결 시작!');
+    } else {
+      relay.disconnect({ keepDisabled: true });
+      toast('실시간 중계를 껐어요.');
+    }
+  });
+
+  $('relay-nick-save').addEventListener('click', () => {
+    const next = sanitizeNickname($('relay-nick-input').value);
+    $('relay-nick-input').value = next;
+    save.relay.nickname = next;
+    persist();
+    relay.setNickname(next);
+    toast(`닉네임 변경: ${next}`);
+  });
+
+  $('relay-room-join').addEventListener('click', () => {
+    const code = sanitizeRoomCode($('relay-room-input').value);
+    $('relay-room-input').value = code;
+    save.relay.roomCode = code;
+    save.relay.enabled = true;
+    $('relay-toggle').checked = true;
+    persist();
+    relay.connect({ roomCode: code, nickname: save.relay.nickname, initialState: getLocalRelayState() });
+    toast(`📡 방 [${code}] 입장 중…`);
+  });
+
+  $('relay-global-btn').addEventListener('click', () => {
+    $('relay-room-input').value = DEFAULT_ROOM_CODE;
+    save.relay.roomCode = DEFAULT_ROOM_CODE;
+    save.relay.enabled = true;
+    $('relay-toggle').checked = true;
+    persist();
+    relay.connect({ roomCode: DEFAULT_ROOM_CODE, nickname: save.relay.nickname, initialState: getLocalRelayState() });
+    toast('🌐 공용 라이브하우스 입장!');
+  });
+
+  $('relay-copy-link').addEventListener('click', async () => {
+    const u = new URL(window.location.href);
+    u.searchParams.set('room', save.relay.roomCode || DEFAULT_ROOM_CODE);
+    try {
+      await navigator.clipboard.writeText(u.toString());
+      toast(`🔗 방 [${save.relay.roomCode}] 초대 링크 복사 완료!`);
+    } catch (_) {
+      toast(`초대 주소: ?room=${save.relay.roomCode}`);
+    }
+  });
+
+  $('relay-cheer-btn').addEventListener('click', () => {
+    const res = relay.sendCheer('앙코르!! 말랑☆스타즈 파이팅!! 💛');
+    if (!res.ok) { toast(res.reason); return; }
+    if (save.settings.sound) audio?.cue('mix');
+    toast(res.peerCount > 0 ? `📣 ${res.peerCount}명에게 앙코르 응원을 보냈어요!` : '📣 앙코르 콜 발사! (접속자가 오면 바로 전달돼요)');
+  });
 }
 
 // 4-Tab New Regime & Rival Diplomacy Producer Hub
@@ -1423,6 +1718,13 @@ $('nav-chapters').addEventListener('click', () => openChaptersModal(CHAPTERS[nex
 $('nav-album').addEventListener('click', () => openAlbumModal('idols'));
 $('nav-archive').addEventListener('click', openArchiveModal);
 $('home-settings-btn').addEventListener('click', openSettingsModal);
+$('home-relay-btn').addEventListener('click', openRelayModal);
+$('hud-relay-btn').addEventListener('click', () => {
+  const res = relay.sendCheer('라이브 파이팅!! 앙코르!! 🔥');
+  if (!res.ok) { toast(res.reason); return; }
+  if (save.settings.sound) audio?.cue('perfect');
+  toast(`📣 동접 ${res.peerCount}명에게 실시간 앙코르 응원 발사!!`);
+});
 $('home-sound-btn').addEventListener('click', () => {
   save.settings.sound = !save.settings.sound;
   syncAudioSettings();
@@ -1470,20 +1772,39 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden && screen === 'play') pauseGame();
 });
 
+let lastRelayPush = 0;
 // Main 60fps Loop
 function loop(now) {
   const dt = Math.min(0.05, Math.max(0, (now - lastFrame) / 1000));
   lastFrame = now;
   engine.step(dt);
   renderer.render(engine, dt);
-  if (screen === 'play') updatePlayHUD();
-  else if (screen === 'cheki') $('cheki-timer').textContent = `${Math.max(0, engine.state.chekiTimer).toFixed(1)}s`;
+  if (screen === 'play') {
+    updatePlayHUD();
+    if (now - lastRelayPush >= 2200) {
+      lastRelayPush = now;
+      relay.publishState(getLocalRelayState());
+    }
+  } else if (screen === 'cheki') {
+    $('cheki-timer').textContent = `${Math.max(0, engine.state.chekiTimer).toFixed(1)}s`;
+  }
   requestAnimationFrame(loop);
 }
+
+window.addEventListener('beforeunload', () => relay.disconnect({ keepDisabled: false }));
 
 syncAudioSettings();
 updateHome();
 setScreen('home');
+if (save.relay.enabled) {
+  relay.connect({
+    roomCode: save.relay.roomCode,
+    nickname: save.relay.nickname,
+    initialState: getLocalRelayState()
+  });
+} else {
+  updateRelayBadges();
+}
 if (loaded.migratedFromV1) {
   toast(`신체제 & 20챕터 업데이트! 기존 기록 유지 · 🎫 ${loaded.grantedTickets}장 소급 지급!`);
 } else if (loaded.migratedToV3) {

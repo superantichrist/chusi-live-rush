@@ -547,6 +547,20 @@ export class LiveRushEngine {
     return this.state.fever >= 100 && this.state.feverTimer <= 0 && this.state.uoTimer <= 0;
   }
 
+  receiveExternalCheer(fromName = '동료 팬', text = '앙코르 파이팅!!') {
+    const s = this.state;
+    if (s.mode !== 'play') return false;
+    if (s.feverTimer <= 0 && s.uoTimer <= 0) {
+      s.fever = clamp(s.fever + 12, 0, 100);
+    }
+    if (s.bossActive && s.rivalTeamId) {
+      s.audienceShare = clamp(s.audienceShare + 4, 0, 100);
+    }
+    this.addPopup(s.playerX, PLAYER_Y - 62, `📣 ${fromName} 응원! 피버 +12%`, '#4de1d6', 16);
+    this.emit({ type: 'peer_cheer', fromName, text });
+    return true;
+  }
+
   triggerBurst(fromUO = false) {
     const s = this.state;
     if (s.mode !== 'play') return false;

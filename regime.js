@@ -79,7 +79,13 @@ export function defaultSave() {
     nekaHeart: 50,
     nekaLocation: '홍대 라이브 골목 · 좌측 2열 기둥 뒤 (CH.21 목격 제보!)',
     nekaWins: 0,
-    nekaStolen: 0
+    nekaStolen: 0,
+    // v3.3 Zero-Server P2P Live Relay settings
+    relay: {
+      enabled: true,
+      nickname: '',
+      roomCode: 'GLOBAL'
+    }
   };
 }
 
@@ -172,6 +178,11 @@ export function migrateAndNormalizeSave(raw, todayKey = localDateKey()) {
   if (typeof raw.nekaLocation === 'string' && raw.nekaLocation.trim()) base.nekaLocation = raw.nekaLocation.slice(0, 80);
   if (Number.isFinite(raw.nekaWins)) base.nekaWins = Math.max(0, Math.floor(raw.nekaWins));
   if (Number.isFinite(raw.nekaStolen)) base.nekaStolen = Math.max(0, Math.floor(raw.nekaStolen));
+  if (raw.relay && typeof raw.relay === 'object') {
+    if (typeof raw.relay.enabled === 'boolean') base.relay.enabled = raw.relay.enabled;
+    if (typeof raw.relay.nickname === 'string') base.relay.nickname = raw.relay.nickname.slice(0, 14);
+    if (typeof raw.relay.roomCode === 'string' && raw.relay.roomCode.trim()) base.relay.roomCode = raw.relay.roomCode.slice(0, 16);
+  }
 
   let migratedFromV1 = false;
   let migratedToV3 = false;
