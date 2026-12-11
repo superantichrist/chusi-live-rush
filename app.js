@@ -1557,6 +1557,9 @@ function openSettingsModal() {
         • <b>👑 VIP 오타 「네카」 (CH.21~30)</b>: 객석 좌·중·우 구역을 이동하는 핵심 오타! 위치를 포착해 먼저 입덕시키면 점유율 +18% &amp; 체키 ×2, 라이벌에게 유혹당해 뺏기면 점유율 -18%!
       </small>
     </div>
+    <button class="btn btn-secondary" id="set-force-refresh" type="button" style="padding:10px 12px;font-size:12.5px;">
+      🔄 최신 버전 새로고침 (저장 기록 100% 유지 · v${esc(document.documentElement.dataset.appVersion || '3.4.0')})
+    </button>
   `;
   openModal('SETTINGS', '라이브 설정 & 가이드', html);
 
@@ -1569,6 +1572,12 @@ function openSettingsModal() {
     persist();
   });
   $('set-haptics').addEventListener('change', e => { save.settings.haptics = e.target.checked; persist(); });
+  $('set-force-refresh').addEventListener('click', () => {
+    persist();
+    const u = new URL(window.location.href);
+    u.searchParams.set('v', String(Date.now()));
+    window.location.replace(u.toString());
+  });
 }
 
 // Input binding
@@ -1703,9 +1712,30 @@ function loop(now) {
 
 window.addEventListener('beforeunload', () => relay.disconnect({ keepDisabled: false }));
 
+// iOS Home Screen Web App cache-freshness check (preserves 100% of localStorage save!)
+async function checkForNewAppVersion() {
+  if (!/^https?:$/.test(window.location.protocol)) return;
+  const localVer = document.documentElement.dataset.appVersion || '';
+  if (!localVer) return;
+  try {
+    const res = await fetch(`./index.html?_=${Date.now()}`, { cache: 'no-store' });
+    if (!res.ok) return;
+    const html = await res.text();
+    const match = html.match(/data-app-version="([^"]+)"/);
+    const remoteVer = match?.[1];
+    if (remoteVer && remoteVer !== localVer && sessionStorage.getItem('chusi.reloadedFor') !== remoteVer) {
+      sessionStorage.setItem('chusi.reloadedFor', remoteVer);
+      const u = new URL(window.location.href);
+      u.searchParams.set('v', remoteVer);
+      window.location.replace(u.toString());
+    }
+  } catch (_) {}
+}
+
 syncAudioSettings();
 updateHome();
 setScreen('home');
+checkForNewAppVersion();
 if (save.relay.enabled) {
   relay.connect({
     roomCode: save.relay.roomCode,
