@@ -424,6 +424,13 @@ export const OTAKU_TYPES = Object.freeze({
     color: '#fb7185', shirt: '#9f1239', hp: 2, points: 480, feverGain: 22, fansGain: 5, speed: 152, radius: 28,
     lines: ['K-IDOL NUMBER ONE!!', 'FLYING TO SEOUL!!', 'CHUSI DAISUKI!!', 'BEST LIVE EVER!!'],
     desc: '비행기 타고 날아온 열정 해외 원정 오타! 빠르게 좌우로 움직이며 만족 시 대량 관객과 점수를 안겨줍니다.'
+  },
+  neka: {
+    id: 'neka', name: '전설의 오타 「네카」', badge: '👑 VIP 키 오타 · 위치 주목!',
+    affinity: 'pop', oshihenRisk: 0.95,
+    color: '#ffdf4d', shirt: '#1d1042', hp: 5, points: 1200, feverGain: 32, fansGain: 15, speed: 92, radius: 33,
+    lines: ['네카의 위치를 찾아냈구나!!', '내 오시는 츄시야!!', '이 구역은 말랑☆스타즈 거다!!', '황금 킹블 풀파워!!'],
+    desc: '라이브 업계 전설의 VIP 키 오타 「네카」! 객석 구역을 옮겨 다니며 어느 팀에 마음을 줄지 지켜본다. 네카의 위치를 포착해 먼저 입덕시키면 점유율 +18% & 황금 체키를 얻지만, 라이벌에게 유혹당하면 점유율 -18% 대위기!'
   }
 });
 
@@ -514,6 +521,13 @@ export const OTAKU_MOODS = Object.freeze({
     tempted: ['😰 밀리면 안 돼!'],
     rescued: ['😤 최전열은 내 거다!!'],
     converted: ['😍 오늘 레전드! 체키 10장!!']
+  },
+  neka: {
+    init: ['👑 오늘은 어느 자리가 명당이지…?', '👑 자, 내 위치를 제일 먼저 찾을 팀은?'],
+    wavering: ['😳 어?! 츄시가 내 자리 바로 찾았어!!', '😳 이 시선 고정… 심장 뛰는데?!'],
+    tempted: ['😰 라이벌이 내 구역으로 왔어… 흔들려!!', '😰 이쪽 무대 연출도 미쳤는데?!'],
+    rescued: ['😤 역시 내 위치를 먼저 찾는 건 츄시야!!', '😤 유혹 거절! 네카는 말랑☆스타즈 편!!'],
+    converted: ['😍 결정했어!! 네카의 오시는 츄시야!!', '😍 황금 킹블 점등!! 말랑☆스타즈 완승!!']
   }
 });
 
@@ -559,5 +573,8 @@ export const GOODS_COLLECTION = Object.freeze([
   { id: 'legend_100k_crown', name: '10만점 돌파 레전드 왕관 킹블', tag: '명예 굿즈', color: '#ff8a2b', desc: '10만점의 벽을 넘어선 찐 오타 프로듀서 헌정 황금 왕관 킹블!' },
   { id: 'neon_victory_cheki', name: '네온☆블레이드 대반 승리 체키', tag: '대반 기념', color: '#00d4ff', desc: '홍대 사이버 결전에서 네온☆블레이드를 꺾은 합동 기념 체키!' },
   { id: 'crimson_victory_cheki', name: '크림슨♥하츠 록 아레나 체키', tag: '대반 기념', color: '#ff2e55', desc: '성수 록 아레나에서 스칼렛과 불꽃 승부를 마친 뒤 찍은 체키!' },
-  { id: 'eclipse_crown_cheki', name: '그랜드 아레나 왕좌 정복 체키', tag: '최종 전설', color: '#9d4edd', desc: 'CH.20 이클립스✦문을 넘어 지하돌 정점에 오른 전설의 왕관 체키!' }
+  { id: 'eclipse_crown_cheki', name: '그랜드 아레나 왕좌 정복 체키', tag: '최종 전설', color: '#9d4edd', desc: 'CH.20 이클립스✦문을 넘어 지하돌 정점에 오른 전설의 왕관 체키!' },
+  { id: 'neka_radar_pass', name: '네카 VIP 백스테이지 패스', tag: '네카 쟁탈전', color: '#ffdf4d', desc: 'ACT 5에서 달빛 미궁 속 네카의 위치를 찾아낸 팀에게 수여된 VIP 패스!' },
+  { id: 'neka_golden_kb', name: '네카 친필 각인 황금 킹블', tag: '네카 한정', color: '#ff9e2c', desc: '시크릿 루프탑에서 네카가 직접 건넨 "NEKA ★ CHUSI" 각인 한정판 킹블!' },
+  { id: 'neka_eternal_cheki', name: '네카×말랑☆스타즈 영원한 단오시 체키', tag: '시즌2 피날레', color: '#ffd83b', desc: 'CH.30 4팀 총력 쟁탈전 끝에 네카가 영원한 오시를 선언하며 남긴 전설의 체키!' }
 ]);

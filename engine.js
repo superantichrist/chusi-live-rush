@@ -50,8 +50,22 @@ const MOOD_STAGE_META = {
   revive: { icon: '🔥', label: '승부욕 감동!' }
 };
 
+export const NEKA_LANES = Object.freeze({
+  left: { id: 'left', x: 82, label: '◀ 좌측 구역', short: '◀ 좌측' },
+  center: { id: 'center', x: 210, label: '▲ 중앙 구역', short: '▲ 중앙' },
+  right: { id: 'right', x: 338, label: '▶ 우측 구역', short: '▶ 우측' }
+});
+const NEKA_LANE_IDS = ['left', 'center', 'right'];
+
+export function laneFromX(x) {
+  if (x < STAGE_W * 0.36) return 'left';
+  if (x > STAGE_W * 0.64) return 'right';
+  return 'center';
+}
+
 function moodIconFor(otakuType, stage) {
   if (stage === 'init') {
+    if (otakuType === 'neka') return '👑';
     if (otakuType === 'jijang' || otakuType === 'kogi') return '😑';
     if (otakuType === 'oshihen' || otakuType === 'camera' || otakuType === 'newbie') return '👀';
     return '🙂';
@@ -161,6 +175,14 @@ export class LiveRushEngine {
       gritRevives: 0,
       maxGritRevives: 2,
       gritFlash: 0,
+      // VIP Key Otaku "Neka" live location & tug-of-war tracker
+      nekaSpawnTimer: 999,
+      nekaCurrentLane: null,
+      nekaStatus: 'none', // none | roaming | tempted | won | stolen
+      nekaZoneText: '',
+      nekaAlertTimer: 0,
+      nekaWins: 0,
+      nekaLost: 0,
       // Live Otaku Mood Feed state
       lastMoodLog: '',
       moodFeed: [],
@@ -389,10 +411,15 @@ export class LiveRushEngine {
       s.rivalTeamId = chapter.boss.rivalTeamId;
       s.rivalFeaturedBoss = chapter.boss.featuredBoss || RIVAL_TEAMS[chapter.boss.rivalTeamId]?.leader || null;
     }
+    if (chapter.nekaConfig?.enabled) {
+      s.nekaSpawnTimer = Number(chapter.nekaConfig.firstDelay) || 4.0;
+      s.nekaZoneText = chapter.nekaSpot?.zone || '객석 탐색 중…';
+    }
     this.applyRegimeAndSynergies(s, options);
     this.state = s;
     const synLine = s.synergies.length ? ` · 시너지 ${s.synergies.length}종 ON` : '';
-    this.showBanner(`CH.${chapter.number} ${chapter.title}`, `${chapter.venue}${synLine}`, chapter.theme.accent, 2.5);
+    const subText = chapter.nekaSpot ? `🔍 네카 목격: ${chapter.nekaSpot.zone}` : `${chapter.venue}${synLine}`;
+    this.showBanner(`CH.${chapter.number} ${chapter.title}`, subText, chapter.theme.accent, 2.7);
     this.emit({ type: 'start', kind: 'story', chapterIndex: idx, stage: chapter });
   }
 
@@ -418,6 +445,7 @@ export class LiveRushEngine {
       s.maxCombo = Math.max(0, Math.floor(resumeSnapshot.maxCombo || 0));
     }
     s.stageConfig = getTourWave(s.waveIndex, s.tourRun);
+    s.nekaSpawnTimer = 18;
     if (s.stageConfig.boss?.rivalTeamId) {
       s.rivalTeamId = s.stageConfig.boss.rivalTeamId;
       s.rivalFeaturedBoss = s.stageConfig.boss.featuredBoss || null;
@@ -601,7 +629,8 @@ export class LiveRushEngine {
           score: s.score, fans: s.fans, maxCombo: s.maxCombo,
           chekiCount: s.chekiCount, chekiSnaps: s.chekiSnaps, chekiBonusScore: s.chekiBonusScore,
           rivalTeamId: s.rivalTeamId, rivalFeaturedBoss: s.rivalFeaturedBoss,
-          audienceShare: Math.round(s.audienceShare)
+          audienceShare: Math.round(s.audienceShare),
+          nekaWins: s.nekaWins, nekaLost: s.nekaLost
         });
       }
       return;
@@ -626,6 +655,7 @@ export class LiveRushEngine {
     if (s.miyuHealFlash > 0) s.miyuHealFlash = Math.max(0, s.miyuHealFlash - clampedDt);
     if (s.serenaBeamFlash > 0) s.serenaBeamFlash = Math.max(0, s.serenaBeamFlash - clampedDt);
     if (s.gritFlash > 0) s.gritFlash = Math.max(0, s.gritFlash - clampedDt);
+    if (s.nekaAlertTimer > 0) s.nekaAlertTimer = Math.max(0, s.nekaAlertTimer - clampedDt);
 
     // Squad passives
     if ((this.hasMember('luna') || this.hasMember('noa') || this.hasMember('karin')) && s.shield < 1) {
@@ -784,7 +814,8 @@ export class LiveRushEngine {
             kind: s.kind, chapterIndex: s.chapterIndex, waveIndex: s.waveIndex,
             score: s.score, fans: s.fans, maxCombo: s.maxCombo,
             chekiCount: s.chekiCount, wavesCleared: s.wavesCleared,
-            rivalTeamId: s.rivalTeamId, activeSquad: [...s.squad]
+            rivalTeamId: s.rivalTeamId, activeSquad: [...s.squad],
+            nekaWins: s.nekaWins, nekaLost: s.nekaLost
           });
           return;
         }
@@ -796,6 +827,17 @@ export class LiveRushEngine {
       const interval = (cfg.spawn.otakuInterval / Math.min(1.4, 0.92 + speedMult * 0.18)) * (s.bossActive ? 1.25 : 1);
       s.otakuTimer = Math.max(0.38, interval);
       this.spawnOtaku();
+    }
+
+    // VIP Key Otaku "Neka" spawn timer (guaranteed in CH.21-30 and periodic VIP guest in Tour!)
+    const activeNeka = s.otakus.find(o => o.type === 'neka' && !o.converted);
+    if (!activeNeka && (cfg.nekaConfig?.enabled || s.kind === 'tour')) {
+      s.nekaSpawnTimer -= clampedDt;
+      if (s.nekaSpawnTimer <= 0) {
+        const respawn = Number(cfg.nekaConfig?.respawnInterval) || 24;
+        s.nekaSpawnTimer = respawn;
+        this.spawnNeka(s.nekaWins === 0 && s.nekaLost === 0 ? cfg.nekaConfig?.initialLane : null);
+      }
     }
 
     s.itemTimer -= clampedDt;
@@ -897,13 +939,21 @@ export class LiveRushEngine {
       }
     }
 
-    // Actively TEMPT an un-converted vulnerable otaku (gives player 2.8s to rescue them with Res!)
-    const target = s.otakus.find(o => !o.converted && !o.isBoss && o.mood !== 'tempted' && o.y > 130 && o.y < 520 && (OTAKU_TYPES[o.type]?.oshihenRisk || 0) >= 0.35);
+    // Rival Bosses actively HUNT Neka's position first! Otherwise tempt another vulnerable otaku
+    const activeNeka = s.otakus.find(o => o.type === 'neka' && !o.converted && o.mood !== 'tempted' && o.y > 130);
+    const target = activeNeka || s.otakus.find(o => !o.converted && !o.isBoss && o.mood !== 'tempted' && o.y > 130 && o.y < 520 && (OTAKU_TYPES[o.type]?.oshihenRisk || 0) >= 0.35);
     if (target) {
-      target.temptTimer = 2.8;
+      const isNeka = target.type === 'neka';
+      target.temptTimer = isNeka ? 3.5 : 2.8;
       const moods = OTAKU_MOODS[target.type] || OTAKU_MOODS.oshihen;
-      const line = pick(moods.tempted);
+      const laneTag = isNeka ? `[${NEKA_LANES[laneFromX(target.x)].short}] ` : '';
+      const line = `${laneTag}${pick(moods.tempted)}`;
       this.setOtakuMood(target, 'tempted', line, { priority: 3 });
+      if (isNeka) {
+        s.nekaStatus = 'tempted';
+        s.nekaAlertTimer = 1.2;
+        this.addPopup(target.x, target.y - 34, `🚨 네카 유혹 위기! (${NEKA_LANES[laneFromX(target.x)].short})`, '#ff2e88', 16);
+      }
     }
   }
 
@@ -969,6 +1019,59 @@ export class LiveRushEngine {
       }
     }
     this.emit({ type: 'shot' });
+  }
+
+  spawnNeka(forcedLane = null) {
+    const s = this.state;
+    if (s.otakus.some(o => o.type === 'neka' && !o.converted)) return null;
+    const laneId = forcedLane && NEKA_LANES[forcedLane] ? forcedLane : NEKA_LANE_IDS[Math.floor(this.rand() * NEKA_LANE_IDS.length)];
+    const lane = NEKA_LANES[laneId];
+    const def = OTAKU_TYPES.neka;
+    const moods = OTAKU_MOODS.neka;
+    const scaledHp = s.stageConfig?.act >= 6 ? 7 : s.stageConfig?.act === 5 ? 6 : def.hp;
+    const targetY = s.bossActive ? 305 + Math.round(this.rand() * 55) : 255 + Math.round(this.rand() * 75);
+    const neka = {
+      id: this.nextId++,
+      type: 'neka',
+      x: lane.x,
+      y: -36,
+      targetX: lane.x,
+      targetY,
+      vx: 0,
+      speed: def.speed,
+      hp: scaledHp,
+      maxHp: scaledHp,
+      radius: def.radius,
+      converted: false,
+      convertTimer: 0,
+      convertMaxTimer: 1.9,
+      hitFlash: 0,
+      ddPool: BASE_DD_COLORS,
+      ddColorIndex: 0,
+      ddTimer: 0,
+      focusPhase: 0,
+      mood: 'init',
+      prevMood: 'init',
+      moodBadge: '👑',
+      moodFlash: 0.45,
+      temptTimer: 0,
+      isBoss: false,
+      bossIdolId: null,
+      wavePhase: 0,
+      nekaLane: laneId,
+      relocateTimer: 3.6,
+      roamTimer: 14.5,
+      speech: `[${lane.short}] ${pick(moods.init)}`
+    };
+    s.otakus.push(neka);
+    s.nekaCurrentLane = laneId;
+    s.nekaStatus = 'roaming';
+    s.nekaZoneText = lane.label;
+    s.nekaAlertTimer = 1.2;
+    this.addPopup(lane.x, 195, `👑 네카 포착! ${lane.short}`, '#ffdf4d', 17);
+    this.reportOtakuMood('neka', 'init', `📍 [${lane.label}]에 전설의 오타 네카 출현!!`, { priority: 3 });
+    this.emit({ type: 'neka_spot', lane: laneId, zoneLabel: lane.label, x: lane.x });
+    return neka;
   }
 
   spawnOtaku() {
@@ -1190,9 +1293,14 @@ export class LiveRushEngine {
       const line = pick(moods.rescued);
       this.setOtakuMood(o, 'rescued', line, { priority: 3 });
       specialPerfect = true;
-      specialLabel = '오시헨 저지!';
+      specialLabel = o.type === 'neka' ? '👑 네카 구출!!' : '오시헨 저지!';
       dmg *= 2.5;
-      if (s.rivalTeamId) s.audienceShare = clamp(s.audienceShare + 9, 0, 100);
+      if (o.type === 'neka') {
+        s.nekaStatus = 'roaming';
+        if (s.rivalTeamId) s.audienceShare = clamp(s.audienceShare + 14, 0, 100);
+      } else if (s.rivalTeamId) {
+        s.audienceShare = clamp(s.audienceShare + 9, 0, 100);
+      }
     } else if (o.type === 'dd') {
       const pool = o.ddPool || BASE_DD_COLORS;
       const currentHex = pool[o.ddColorIndex % pool.length];
@@ -1245,10 +1353,10 @@ export class LiveRushEngine {
     const convLine = o.bossIdolId
       ? (IDOLS[o.bossIdolId]?.waverQuote?.slice(0, 20) || '…완패야!')
       : pick(moods.converted);
-    const shouldReport = !o.isBoss && (['jijang', 'oshihen', 'kogi', 'cheki_whale', 'camera', 'overseas', 'newbie'].includes(o.type) || specialPerfect);
+    const shouldReport = !o.isBoss && (['neka', 'jijang', 'oshihen', 'kogi', 'cheki_whale', 'camera', 'overseas', 'newbie'].includes(o.type) || specialPerfect);
     this.setOtakuMood(o, 'converted', convLine, {
       report: shouldReport,
-      priority: specialPerfect || ['jijang', 'kogi', 'oshihen'].includes(o.type) ? 2 : 1
+      priority: o.type === 'neka' ? 3 : specialPerfect || ['jijang', 'kogi', 'oshihen'].includes(o.type) ? 2 : 1
     });
 
     s.combo++;
@@ -1274,7 +1382,7 @@ export class LiveRushEngine {
 
     if (s.bossActive && s.rivalTeamId) {
       const magnetBoost = s.squad.some(id => IDOLS[id]?.trait === 'magnet') ? 1.35 : 1;
-      const gain = (o.type === 'kogi' ? 12 : o.type === 'oshihen' ? 8 : o.isBoss ? 15 : 3) * magnetBoost;
+      const gain = (o.type === 'neka' ? 18 : o.type === 'kogi' ? 12 : o.type === 'oshihen' ? 8 : o.isBoss ? 15 : 3) * magnetBoost;
       s.audienceShare = clamp(s.audienceShare + gain, 0, 100);
     }
 
@@ -1288,16 +1396,28 @@ export class LiveRushEngine {
 
     const tag = specialLabel
       ? `${specialLabel} +${pts}`
-      : o.type === 'jijang'
-        ? `입덕 완료! +${pts}`
-        : o.type === 'kogi'
-          ? `고인물 인정! +${pts}`
-          : o.type === 'oshihen'
-            ? `오시헨 성공! +${pts}`
-            : `+${pts}`;
-    this.addPopup(o.x, o.y - 18, tag, specialPerfect ? '#4de1d6' : '#ffd83b', specialPerfect || o.isBoss ? 17 : 14);
+      : o.type === 'neka'
+        ? `👑 네카 마음 획득! +${pts}`
+        : o.type === 'jijang'
+          ? `입덕 완료! +${pts}`
+          : o.type === 'kogi'
+            ? `고인물 인정! +${pts}`
+            : o.type === 'oshihen'
+              ? `오시헨 성공! +${pts}`
+              : `+${pts}`;
+    this.addPopup(o.x, o.y - 18, tag, o.type === 'neka' ? '#ffdf4d' : specialPerfect ? '#4de1d6' : '#ffd83b', o.type === 'neka' || specialPerfect || o.isBoss ? 17 : 14);
 
-    if (o.type === 'cheki_whale') {
+    if (o.type === 'neka') {
+      s.nekaWins++;
+      s.nekaStatus = 'won';
+      s.nekaCurrentLane = null;
+      this.spawnItem('cheki', clamp(o.x - 22, 42, STAGE_W - 42), o.y);
+      this.spawnItem('cheki', clamp(o.x + 22, 42, STAGE_W - 42), o.y - 12);
+      if (s.bannerTimer <= 0.2) {
+        this.showBanner('👑 네카의 마음 획득!!', s.bossActive && s.rivalTeamId ? '객석 점유율 +18% 대역전 · 황금 체키 ×2!' : '전설의 VIP 네카 입덕 · 황금 체키 ×2!', '#ffdf4d', 2.0);
+      }
+      this.emit({ type: 'neka_won', x: o.x, y: o.y, lane: o.nekaLane });
+    } else if (o.type === 'cheki_whale') {
       this.spawnItem('cheki', clamp(o.x, 42, STAGE_W - 42), o.y);
     }
 
@@ -1339,12 +1459,20 @@ export class LiveRushEngine {
         o.temptTimer -= dt;
         if (o.temptTimer <= 0) {
           o.converted = true;
-          o.convertTimer = 1.85;
-          o.convertMaxTimer = 1.85;
-          this.setOtakuMood(o, 'stolen', '미안… 라이벌 쪽으로 갈게!', { priority: 3 });
+          o.convertTimer = 1.9;
+          o.convertMaxTimer = 1.9;
+          const isNeka = o.type === 'neka';
+          const loss = isNeka ? 18 : 11;
+          this.setOtakuMood(o, 'stolen', isNeka ? '이번엔 라이벌 구역 무대에 끌렸어…!' : '미안… 라이벌 쪽으로 갈게!', { priority: 3 });
           s.fansStolenByRival++;
-          s.audienceShare = clamp(s.audienceShare - 11, 0, 100);
-          this.addPopup(o.x, o.y - 16, '오시헨 뺏김! -11%', '#ff4769', 15);
+          s.audienceShare = clamp(s.audienceShare - loss, 0, 100);
+          this.addPopup(o.x, o.y - 16, isNeka ? '💔 네카 뺏김!! -18%' : '오시헨 뺏김! -11%', '#ff4769', isNeka ? 17 : 15);
+          if (isNeka) {
+            s.nekaLost++;
+            s.nekaStatus = 'stolen';
+            s.nekaCurrentLane = null;
+            this.emit({ type: 'neka_stolen', x: o.x, y: o.y, lane: o.nekaLane });
+          }
           continue;
         }
       }
@@ -1367,6 +1495,35 @@ export class LiveRushEngine {
           o.x += Math.cos(o.wavePhase) * (105 + s.bossPhase * 18) * dt;
           o.x = clamp(o.x, 54, STAGE_W - 54);
         }
+      } else if (o.type === 'neka') {
+        // VIP Key Otaku "Neka": hovers in mid-field and relocates across left/center/right lanes!
+        o.roamTimer -= dt;
+        if (o.roamTimer <= 0 && o.mood !== 'tempted') {
+          o.y += 185 * dt;
+        } else {
+          o.y += (o.targetY - o.y) * Math.min(1, dt * 4.2);
+          o.y += Math.sin(s.elapsed * 3.5) * 14 * dt;
+          if (o.mood !== 'tempted') {
+            o.relocateTimer -= dt;
+            if (o.relocateTimer <= 0) {
+              o.relocateTimer = s.stageConfig?.act >= 6 ? 3.1 : 3.7;
+              const others = NEKA_LANE_IDS.filter(l => l !== o.nekaLane);
+              const nextLane = others[Math.floor(this.rand() * others.length)];
+              o.nekaLane = nextLane;
+              o.targetX = NEKA_LANES[nextLane].x;
+              s.nekaCurrentLane = nextLane;
+              s.nekaZoneText = NEKA_LANES[nextLane].label;
+              s.nekaAlertTimer = 0.9;
+              o.speech = `📍 ${NEKA_LANES[nextLane].short}으로 자리 이동!`;
+              o.moodFlash = 0.45;
+              this.addPopup(o.targetX, o.y - 26, `📍 네카 이동! ${NEKA_LANES[nextLane].short}`, '#ffdf4d', 15);
+            }
+          }
+          o.x += (o.targetX - o.x) * Math.min(1, dt * 4.6);
+          s.nekaCurrentLane = laneFromX(o.x);
+          s.nekaStatus = o.mood === 'tempted' ? 'tempted' : 'roaming';
+          s.nekaZoneText = NEKA_LANES[s.nekaCurrentLane].label;
+        }
       } else {
         o.y += o.speed * speedMult * dt;
         o.x += o.vx * dt;
@@ -1383,6 +1540,10 @@ export class LiveRushEngine {
     }
 
     s.otakus = s.otakus.filter(o => (o.converted ? o.convertTimer > 0 : o.y < STAGE_H + 60));
+    if (!s.otakus.some(o => o.type === 'neka' && !o.converted)) {
+      s.nekaCurrentLane = null;
+      if (s.nekaStatus === 'roaming' || s.nekaStatus === 'tempted') s.nekaStatus = 'none';
+    }
   }
 
   updateItems(dt, speedMult) {
@@ -1514,7 +1675,8 @@ export class LiveRushEngine {
         kind: s.kind, chapterIndex: s.chapterIndex, waveIndex: s.waveIndex,
         score: s.score, fans: s.fans, maxCombo: s.maxCombo,
         chekiCount: s.chekiCount, wavesCleared: s.wavesCleared,
-        rivalTeamId: s.rivalTeamId, activeSquad: [...s.squad]
+        rivalTeamId: s.rivalTeamId, activeSquad: [...s.squad],
+        nekaWins: s.nekaWins, nekaLost: s.nekaLost
       });
     }
   }

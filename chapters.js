@@ -1,4 +1,4 @@
-// 20-Chapter Grand Underground-Idol Story Campaign (Act 1 ~ Act 4)
+// 30-Chapter Grand Underground-Idol Story Campaign (Act 1 ~ Act 6: Season 2 Neka Rivalry War!)
 export const CHAPTERS = Object.freeze([
   // ==================== ACT 1 (CH.1 ~ CH.5) ====================
   {
@@ -361,7 +361,225 @@ export const CHAPTERS = Object.freeze([
     postStory: [
       { speaker: 'serena', text: '…완벽한 패배로구나. 달빛조차 너희의 햇살 같은 웃음에는 닿지 못했어.' },
       { speaker: 'otaku', name: '그랜드 아레나 3만 관객', text: '말랑☆스타즈!! 츄시!! 전설의 라이브 최고야!! 앙—코르!!' },
-      { speaker: 'chusi', text: '여러분, 정말 고마워요!! 이제 전설의 챔피언으로서 끝없는 무한 앙코르 투어를 이어가요!!' }
+      { speaker: 'chusi', text: '여러분, 정말 고마워요!! 이제 전설의 챔피언으로서… 어? 대기실에 특급 속보가 왔대요?!' },
+      { speaker: 'neka', text: '(목격 제보) 「전설의 키 오타 『네카』, 홍대 지하 라이브 구역에 출현. 어느 팀이 네카의 마음을 얻을 것인가—!」' }
+    ]
+  },
+
+  // ==================== ACT 5 (CH.21 ~ CH.25): 전설의 오타 「네카」 탐색전! ====================
+  {
+    id: 'ch21', number: 21, act: 5,
+    title: '전설의 오타 「네카」, 홍대에 나타나다!',
+    subtitle: '업계 최강 VIP 오타 「네카」 목격! 좌측 구역에서 네온☆블레이드보다 먼저 네카를 찾아라!',
+    venue: '홍대 라이브 골목 · 네카 목격지 #1',
+    nekaSpot: { zone: '좌측 2열 기둥 뒤', lane: 'left', rival: 'neon_blade', note: '홍대 좌측 2열에서 네카 첫 목격!' },
+    nekaConfig: { enabled: true, firstDelay: 4.5, respawnInterval: 15, initialLane: 'left' },
+    theme: { style: 'taiban', bgTop: '#16113a', bgBottom: '#2d1c63', lane: 'rgba(255,223,77,0.22)', accent: '#ffdf4d', neon: '#00d4ff', floorGlow: 'rgba(255,223,77,0.34)' },
+    duration: 18, baseSpeed: 1.24, guestIdol: null, unlockIdol: null, rewardGoods: null,
+    spawn: { otakuInterval: 0.68, itemInterval: 2.5, hazardInterval: 2.55, otakuWeights: { oshihen: 24, dd: 20, camera: 16, oshi: 16, mix: 14, uo_fan: 10 }, hazards: ['cable', 'howling'] },
+    boss: { title: '네카 쟁탈 1차전! 네온☆블레이드 「카린」', subtitle: '네카의 위치(좌/중/우)를 추적해 라이벌 유혹을 막고 마음을 뺏어라!', kind: 'rival_team', rivalTeamId: 'neon_blade', featuredBoss: 'karin', targetSeconds: 50, difficulty: 1.1 },
+    preStory: [
+      { speaker: 'luna', text: '큰일이야, 츄시! 아이돌 업계에서 「네카가 오시 선언한 팀은 무조건 전설이 된다」는 전설의 키 오타… 네카가 홍대에 떴대!' },
+      { speaker: 'chusi', text: '네카 님이요?! 지금 어디 계신대요?!' },
+      { speaker: 'karin', text: '메롱~ 네온☆블레이드가 먼저 위치 제보 입수했지롱! 좌측 2열 기둥 뒤! 네카 님은 우리 거야!' },
+      { speaker: 'neka', text: '후후… 어느 팀이 내 위치를 먼저 찾아내고 진심 어린 레스를 날려줄지, 여기서 지켜보고 있을게.' }
+    ],
+    postStory: [
+      { speaker: 'neka', text: '오… 좌측 구역까지 바로 눈 맞춘 건 말랑☆스타즈 쪽이네. 흥미로운데?' },
+      { speaker: 'karin', text: '으악, 놓쳤다! 레이나 언니한테 바로 보고해서 다음 공연장에서 포위할 거야!' }
+    ]
+  },
+  {
+    id: 'ch22', number: 22, act: 5,
+    title: '사이버 스캔 작전! 네카의 시선을 훔쳐라',
+    subtitle: '레이나의 레이저 객석 스캔! 중앙 구역으로 이동한 네카를 두고 정면 격돌!',
+    venue: '신촌 사이버 홀 · VIP 발코니',
+    nekaSpot: { zone: '중앙 VIP 발코니', lane: 'center', rival: 'neon_blade', note: '신촌 사이버 홀 중앙석에 네카 착석!' },
+    nekaConfig: { enabled: true, firstDelay: 4.0, respawnInterval: 14, initialLane: 'center' },
+    theme: { style: 'taiban', bgTop: '#081b38', bgBottom: '#163c6e', lane: 'rgba(0,212,255,0.24)', accent: '#00d4ff', neon: '#ffdf4d', floorGlow: 'rgba(0,212,255,0.34)' },
+    duration: 18, baseSpeed: 1.28, guestIdol: null, unlockIdol: null, rewardGoods: null,
+    spawn: { otakuInterval: 0.64, itemInterval: 2.45, hazardInterval: 2.4, otakuWeights: { oshihen: 24, camera: 20, dd: 18, jijang: 14, mix: 14, uo_fan: 10 }, hazards: ['cable', 'howling', 'barrier'] },
+    boss: { title: '네카 포위전! 네온☆블레이드 「레이나」', subtitle: '레이나가 네카의 위치에 집중 유혹을 퍼붓는다! 네카를 사수하라!', kind: 'rival_team', rivalTeamId: 'neon_blade', featuredBoss: 'reina', targetSeconds: 54, difficulty: 1.2 },
+    preStory: [
+      { speaker: 'reina', text: '객석 스캔 완료. 전설의 오타 네카는 중앙 VIP 발코니에 있어. 오늘 네온☆블레이드의 완벽한 칼군무로 마음을 끝내주지.' },
+      { speaker: 'chusi', text: '레이나 씨가 네카 님 자리를 알아냈어요! 우리도 중앙 구역으로 집중 레스 날려요!!' },
+      { speaker: 'neka', text: '네온의 정밀함도 대단하지만… 츄시, 네가 내 자리 변화를 놓치지 않고 따라올 수 있을까?' }
+    ],
+    postStory: [
+      { speaker: 'neka', text: '자리를 옮겼는데도 바로 찾아오네… 말랑☆스타즈, 진짜 나를 보고 노래하는구나.' },
+      { speaker: 'reina', text: '칫… 하지만 다음 성수 구역에선 크림슨♥하츠가 네카를 노리고 있을 거야.' }
+    ]
+  },
+  {
+    id: 'ch23', number: 23, act: 5,
+    title: '성수 록 게릴라! 네카를 향한 유혹의 기타',
+    subtitle: '우측 최전열로 이동한 네카! 오시헨 마스터 루비의 유혹에서 네카를 구출하라!',
+    venue: '성수 록 클럽 · 우측 스피커 최전열',
+    nekaSpot: { zone: '우측 스피커 옆 최전열', lane: 'right', rival: 'crimson_hearts', note: '성수 록 클럽 우측 최전열에서 네카 포착!' },
+    nekaConfig: { enabled: true, firstDelay: 3.8, respawnInterval: 13.5, initialLane: 'right' },
+    theme: { style: 'taiban', bgTop: '#330c26', bgBottom: '#661442', lane: 'rgba(232,56,181,0.24)', accent: '#e838b5', neon: '#ffdf4d', floorGlow: 'rgba(232,56,181,0.34)' },
+    duration: 18, baseSpeed: 1.3, guestIdol: null, unlockIdol: null, rewardGoods: null,
+    spawn: { otakuInterval: 0.62, itemInterval: 2.4, hazardInterval: 2.35, otakuWeights: { oshihen: 28, dd: 18, newbie: 16, mix: 16, cheki_whale: 12, uo_fan: 10 }, hazards: ['howling', 'barrier'] },
+    boss: { title: '네카 유혹전! 크림슨♥하츠 「루비」', subtitle: '루비가 네카를 오시헨시키려 한다! 레이더로 위치를 확인해 구출하자!', kind: 'rival_team', rivalTeamId: 'crimson_hearts', featuredBoss: 'ruby', targetSeconds: 54, difficulty: 1.22 },
+    preStory: [
+      { speaker: 'ruby', text: '어머~ 우측 스피커 옆에 계신 분, 전설의 네카 님 맞으시죠? 제 윙크 한 방이면 크림슨으로 오시헨 확정~ ♥' },
+      { speaker: 'neka', text: '허허, 루비의 기타 솔로 꽤 치명적인데? 잠깐 마음이 흔들릴지도…' },
+      { speaker: 'chusi', text: '안 돼요 네카 님!! 우측 구역 확인 완료! 지금 바로 구출 레스 날릴게요!!' }
+    ],
+    postStory: [
+      { speaker: 'neka', text: '방금 하마터면 넘어갈 뻔했는데, 츄시가 딱 맞춰 구해주네. 이 쫄깃한 기분 오랜만이야!' },
+      { speaker: 'ruby', text: '에이~ 거의 다 넘어왔는데! 스칼렛 언니, 네카 님 만만치 않아요!' }
+    ]
+  },
+  {
+    id: 'ch24', number: 24, act: 5,
+    title: '블레이즈 포위망! 네카가 선택한 열정의 자리',
+    subtitle: '스칼렛의 화염 대반! 런웨이를 누비는 네카의 동선을 따라가며 열기로 압도하라!',
+    venue: '성수 팩토리 아레나 · 중앙 런웨이',
+    nekaSpot: { zone: '중앙 런웨이 끝자락', lane: 'center', rival: 'crimson_hearts', note: '스칼렛의 불꽃 무대 정중앙에 네카 등장!' },
+    nekaConfig: { enabled: true, firstDelay: 3.5, respawnInterval: 13, initialLane: 'center' },
+    theme: { style: 'mainhall', bgTop: '#360914', bgBottom: '#731325', lane: 'rgba(255,46,85,0.25)', accent: '#ff2e55', neon: '#ffdf4d', floorGlow: 'rgba(255,46,85,0.36)' },
+    duration: 18, baseSpeed: 1.33, guestIdol: null, unlockIdol: null, rewardGoods: null,
+    spawn: { otakuInterval: 0.6, itemInterval: 2.35, hazardInterval: 2.25, otakuWeights: { oshihen: 24, mix: 20, kogi: 16, uo_fan: 16, camera: 12, cheki_whale: 12 }, hazards: ['cable', 'howling', 'barrier'] },
+    boss: { title: '네카 열정전! 크림슨♥하츠 「스칼렛」', subtitle: '네카의 이동 경로를 쫓아 스칼렛보다 먼저 마음을 사로잡아라!', kind: 'rival_team', rivalTeamId: 'crimson_hearts', featuredBoss: 'scarlet', targetSeconds: 56, difficulty: 1.28 },
+    preStory: [
+      { speaker: 'scarlet', text: '네카! 록 스피릿으로 네 심장을 불태워주마! 말랑☆스타즈 따위한테 네 킹블을 줄 순 없지!' },
+      { speaker: 'neka', text: '좋아, 오늘 런웨이를 이리저리 옮겨 다니며 지켜볼게. 내 자리를 끝까지 놓치지 않는 팀이 이기는 거야.' },
+      { speaker: 'chusi', text: '어디로 옮기시든 제가 제일 먼저 찾아낼게요!! 말랑☆스타즈, 전력 돌격!!' }
+    ],
+    postStory: [
+      { speaker: 'neka', text: '대단해… 록 폭풍 속에서도 내 시선을 정확히 잡아냈어. 이제 마지막 한 팀, 이클립스✦문만 확인하면 되겠군.' },
+      { speaker: 'scarlet', text: '크윽… 인정한다! 하지만 달빛 아래선 네카의 위치조차 안 보일걸?!' }
+    ]
+  },
+  {
+    id: 'ch25', number: 25, act: 5,
+    title: '달빛 미궁! 사라진 네카의 행방을 찾아라',
+    subtitle: 'ACT 5 결전! 노아의 달빛 실드 너머 숨은 네카를 포착해 VIP 패스를 쟁취하라!',
+    venue: '문라이트 돔 · 음향 부스 뒤 비밀 구역',
+    nekaSpot: { zone: '음향 부스 뒤 좌측 은신 구역', lane: 'left', rival: 'eclipse_moon', note: '달빛 안개 속 좌측 구역에서 네카 반응 감지!' },
+    nekaConfig: { enabled: true, firstDelay: 3.5, respawnInterval: 12.5, initialLane: 'left' },
+    theme: { style: 'festival', bgTop: '#160d38', bgBottom: '#351c6e', lane: 'rgba(157,78,221,0.25)', accent: '#9d4edd', neon: '#ffdf4d', floorGlow: 'rgba(157,78,221,0.36)' },
+    duration: 18, baseSpeed: 1.35, guestIdol: null, unlockIdol: null, rewardGoods: 'neka_radar_pass',
+    spawn: { otakuInterval: 0.58, itemInterval: 2.3, hazardInterval: 2.2, otakuWeights: { oshihen: 24, kogi: 18, overseas: 16, camera: 16, cheki_whale: 14, uo_fan: 12 }, hazards: ['cable', 'coffee', 'howling', 'barrier'] },
+    boss: { title: 'ACT 5 보스! 이클립스✦문 「노아」', subtitle: '숨어 있는 네카의 위치를 레이더로 파악해 먼저 입덕시켜라!', kind: 'rival_team', rivalTeamId: 'eclipse_moon', featuredBoss: 'noa', targetSeconds: 58, difficulty: 1.32 },
+    preStory: [
+      { speaker: 'noa', text: '후후… 네카 님은 저희 달빛 커튼 뒤에 모셔두었어요. 과연 말랑☆스타즈가 네카 님의 위치를 찾아낼 수 있을까요?' },
+      { speaker: 'rabi', text: '츄시, 내 라벤더 파장에 걸렸어! 음향 부스 뒤 좌측 구역에 네카 님의 황금 기운이 빛나고 있어!' },
+      { speaker: 'neka', text: '오호, 여기 숨어있는 걸 알아챘어? 자, 그렇다면 내 마음을 뺏을 준비는 됐지?' }
+    ],
+    postStory: [
+      { speaker: 'neka', text: '완벽하게 찾아냈구나! 이건 내 VIP 백스테이지 패스야. 하지만 진짜 쟁탈전은 지금부터다!' },
+      { speaker: 'serena', text: '(선전포고) 「네카의 마음을 둘러싼 예선은 끝났다. 이제 4팀 총력 쟁탈전— ACT 6에서 정면으로 겨루자!」' }
+    ]
+  },
+
+  // ==================== ACT 6 (CH.26 ~ CH.30): 네카의 마음을 건 4팀 총력 쟁탈전! ====================
+  {
+    id: 'ch26', number: 26, act: 6,
+    title: '여제의 초대장! 네카 VIP 전용석 쟁탈전',
+    subtitle: '세레나가 마련한 황금 VIP석! 달빛 여제의 유혹을 뚫고 네카의 시선을 되찾아라!',
+    venue: '한강 문라이트 테라스 · VIP 전용석',
+    nekaSpot: { zone: '테라스 최전열 센터 VIP석', lane: 'center', rival: 'eclipse_moon', note: '세레나가 초대한 센터 VIP석에 네카 착석!' },
+    nekaConfig: { enabled: true, firstDelay: 3.2, respawnInterval: 12, initialLane: 'center' },
+    theme: { style: 'mainhall', bgTop: '#140b33', bgBottom: '#3f1966', lane: 'rgba(157,78,221,0.26)', accent: '#b685ff', neon: '#ffdf4d', floorGlow: 'rgba(157,78,221,0.38)' },
+    duration: 18, baseSpeed: 1.38, guestIdol: null, unlockIdol: null, rewardGoods: null,
+    spawn: { otakuInterval: 0.56, itemInterval: 2.25, hazardInterval: 2.15, otakuWeights: { oshihen: 24, overseas: 18, kogi: 18, cheki_whale: 16, camera: 12, uo_fan: 12 }, hazards: ['cable', 'howling', 'barrier'] },
+    boss: { title: 'VIP석 쟁탈전! 이클립스✦문 「세레나」', subtitle: '세레나의 성좌 유혹으로부터 네카의 마음을 지켜내라!', kind: 'rival_team', rivalTeamId: 'eclipse_moon', featuredBoss: 'serena', targetSeconds: 58, difficulty: 1.35 },
+    preStory: [
+      { speaker: 'serena', text: '네카, 이 황금 VIP석은 오직 당신만을 위해 준비했어. 달빛의 여제가 바치는 무대에 오시 선언을 해주겠어?' },
+      { speaker: 'neka', text: '와… 대접이 엄청난데? 츄시, 이 정도 공세를 뚫고 내 마음을 돌릴 수 있어?' },
+      { speaker: 'chusi', text: 'VIP석보다 더 눈부신 진심으로 승부할게요!! 네카 님, 여기 보세요!!' }
+    ],
+    postStory: [
+      { speaker: 'neka', text: '화려한 초대장보다… 땀 흘리며 내 자리까지 뛰어와 주는 츄시의 진심이 자꾸 마음에 남네.' },
+      { speaker: 'serena', text: '흥… 아직 끝나지 않았어. 네카가 어떤 자리에서도 나를 보게 만들겠다.' }
+    ]
+  },
+  {
+    id: 'ch27', number: 27, act: 6,
+    title: '네온×크림슨 협공! 네카 좌우 포위 대반',
+    subtitle: '좌우를 빠르게 넘나드는 네카! 네온☆블레이드의 협공 속 네카의 동선을 완벽히 읽어라!',
+    venue: '홍대×성수 연합 페스 · 크로스 스테이지',
+    nekaSpot: { zone: '좌측↔우측 고속 횡단 중!', lane: 'right', rival: 'neon_blade', note: '네카가 양 팀 무대 사이를 빠르게 이동 중!' },
+    nekaConfig: { enabled: true, firstDelay: 3.0, respawnInterval: 11.5, initialLane: 'right' },
+    theme: { style: 'taiban', bgTop: '#0b1838', bgBottom: '#30174f', lane: 'rgba(0,212,255,0.25)', accent: '#00d4ff', neon: '#ff2e55', floorGlow: 'rgba(0,212,255,0.36)' },
+    duration: 18, baseSpeed: 1.4, guestIdol: null, unlockIdol: null, rewardGoods: null,
+    spawn: { otakuInterval: 0.55, itemInterval: 2.2, hazardInterval: 2.1, otakuWeights: { oshihen: 26, dd: 18, camera: 16, overseas: 16, mix: 12, uo_fan: 12 }, hazards: ['cable', 'coffee', 'howling', 'barrier'] },
+    boss: { title: '좌우 포위전! 네온☆블레이드 완전체!', subtitle: '네카의 실시간 위치를 놓치지 마라! 한순간 방심하면 점유율 역전!', kind: 'rival_team', rivalTeamId: 'neon_blade', featuredBoss: 'reina', targetSeconds: 60, difficulty: 1.38 },
+    preStory: [
+      { speaker: 'reina', text: '말랑☆스타즈에게 네카를 넘길 순 없어. 좌우 양쪽에서 협공해 네카의 시선을 완전히 차단한다!' },
+      { speaker: 'karin', text: '네카 님, 왼쪽도 오른쪽도 다 우리 무대예요~!' },
+      { speaker: 'neka', text: '하하, 이쪽저쪽 다 뛰어다녀야겠네! 츄시, 내 발걸음 따라올 자신 있지?!' }
+    ],
+    postStory: [
+      { speaker: 'neka', text: '와… 진짜 한 번도 시선을 안 놓치네! 말랑☆스타즈 쪽으로 마음이 70%는 기울었어!' },
+      { speaker: 'reina', text: '…완벽하게 읽혔어. 네카의 시선은 이미 너희 쪽을 향하고 있군.' }
+    ]
+  },
+  {
+    id: 'ch28', number: 28, act: 6,
+    title: '한밤의 시크릿 앙코르! 네카의 진짜 조건',
+    subtitle: '네카가 내건 각인 황금 킹블! 크림슨♥하츠 총공세를 뚫고 네카의 시험을 통과하라!',
+    venue: '성수 시크릿 루프탑 · 심야 앙코르',
+    nekaSpot: { zone: '루프탑 중앙 스포트라이트', lane: 'center', rival: 'crimson_hearts', note: '황금 킹블을 든 네카, 루프탑 중앙 대기!' },
+    nekaConfig: { enabled: true, firstDelay: 3.0, respawnInterval: 11, initialLane: 'center' },
+    theme: { style: 'mainhall', bgTop: '#2b0918', bgBottom: '#63152e', lane: 'rgba(255,158,44,0.26)', accent: '#ff9e2c', neon: '#ff2e55', floorGlow: 'rgba(255,158,44,0.38)' },
+    duration: 18, baseSpeed: 1.42, guestIdol: null, unlockIdol: null, rewardGoods: 'neka_golden_kb',
+    spawn: { otakuInterval: 0.54, itemInterval: 2.15, hazardInterval: 2.05, otakuWeights: { oshihen: 24, mix: 18, uo_fan: 18, kogi: 16, cheki_whale: 14, camera: 10 }, hazards: ['cable', 'howling', 'barrier'] },
+    boss: { title: '황금 킹블 쟁탈! 크림슨♥하츠 총력전!', subtitle: '스칼렛과 루비의 맹공 속 네카의 위치를 사수해 황금 킹블을 얻어라!', kind: 'rival_team', rivalTeamId: 'crimson_hearts', featuredBoss: 'scarlet', targetSeconds: 60, difficulty: 1.42 },
+    preStory: [
+      { speaker: 'neka', text: '오늘 밤 이 루프탑에서 나를 가장 뜨겁게 만든 팀에게, 내 친필 각인 「황금 킹블」을 맡길게!' },
+      { speaker: 'scarlet', text: '드디어 마지막 승부수군! 루비, 크림슨♥하츠의 모든 불꽃을 네카 앞에 쏟아부어라!!' },
+      { speaker: 'chusi', text: '승부욕 100% 풀충전!! 네카 님의 황금 킹블은 반드시 말랑☆스타즈가 받을게요!!' }
+    ],
+    postStory: [
+      { speaker: 'neka', text: '받아, 츄시! 「NEKA ★ CHUSI」 각인 황금 킹블이야. 이제 마지막 두 무대만 남았네.' },
+      { speaker: 'scarlet', text: '크하하! 졌지만 후회는 없다! 가서 이클립스✦문까지 꺾고 네카의 마음을 완전히 가져가라!' }
+    ]
+  },
+  {
+    id: 'ch29', number: 29, act: 6,
+    title: '최후의 전초전! 3대 라이벌 총출동 네카 쟁탈',
+    subtitle: '모든 팀이 네카의 행방을 쫓는 그랜드 돔 전야제! 실시간 위치 쟁탈전 돌파!',
+    venue: '그랜드 파이널 돔 · 전야제 스테이지',
+    nekaSpot: { zone: '그랜드 돔 전 구역 실시간 이동!', lane: 'left', rival: 'eclipse_moon', note: '전야제 객석 전 구역을 누비는 네카!' },
+    nekaConfig: { enabled: true, firstDelay: 2.8, respawnInterval: 10.5, initialLane: 'left' },
+    theme: { style: 'mainhall', bgTop: '#1a0c38', bgBottom: '#4a1b6e', lane: 'rgba(255,223,77,0.26)', accent: '#ffdf4d', neon: '#9d4edd', floorGlow: 'rgba(255,223,77,0.38)' },
+    duration: 18, baseSpeed: 1.44, guestIdol: null, unlockIdol: null, rewardGoods: null,
+    spawn: { otakuInterval: 0.53, itemInterval: 2.15, hazardInterval: 2.0, otakuWeights: { oshihen: 24, overseas: 18, kogi: 16, cheki_whale: 16, uo_fan: 14, camera: 12 }, hazards: ['cable', 'coffee', 'howling', 'barrier'] },
+    boss: { title: '전야제 총력전! 이클립스✦문 「노아 & 세레나」', subtitle: '네카의 위치를 끝까지 지켜내야 내일 최종 파이널에서 유리하다!', kind: 'rival_team', rivalTeamId: 'eclipse_moon', featuredBoss: 'noa', targetSeconds: 60, difficulty: 1.44 },
+    preStory: [
+      { speaker: 'noa', text: '세레나 님을 위해서라도… 오늘 전야제에서 네카 님의 마음을 반드시 달빛으로 되돌려 놓겠어요!' },
+      { speaker: 'neka', text: '모든 팀이 이렇게까지 진심으로 나를 향해 노래해 주다니… 오타로서 최고의 밤이야!' },
+      { speaker: 'chusi', text: '네카 님이 어디에 계시든, 제 노랑 킹블 빛은 꼭 닿을 거예요! 파이널 전야제 가자!!' }
+    ],
+    postStory: [
+      { speaker: 'neka', text: '내일 밤, 그랜드 파이널 돔 센터 최전열에서… 내 영원한 오시를 공식 선언할게!' },
+      { speaker: 'chusi', text: '드디어 마지막 CH.30!! 네카 님의 마음을 건 운명의 최종전이에요!!' }
+    ]
+  },
+  {
+    id: 'ch30', number: 30, act: 6,
+    title: '운명의 파이널! 「네카」가 고른 영원한 오시',
+    subtitle: '4팀 총력 쟁탈전의 대단원! 네카의 위치를 지켜내고 영원한 단오시 선언을 받아내라!',
+    venue: '그랜드 파이널 돔 · NEKA ETERNAL STAGE',
+    nekaSpot: { zone: '운명의 센터 최전열 (전 구역 순회)', lane: 'center', rival: 'eclipse_moon', note: '최종 결전! 네카의 영원한 오시가 지금 결정된다!' },
+    nekaConfig: { enabled: true, firstDelay: 2.5, respawnInterval: 10, initialLane: 'center' },
+    theme: { style: 'mainhall', bgTop: '#240b36', bgBottom: '#61224a', lane: 'rgba(255,216,59,0.32)', accent: '#ffd83b', neon: '#ff6ba9', floorGlow: 'rgba(255,216,59,0.45)' },
+    duration: 18, baseSpeed: 1.48, guestIdol: null, unlockIdol: null, rewardGoods: 'neka_eternal_cheki',
+    spawn: { otakuInterval: 0.52, itemInterval: 2.05, hazardInterval: 1.98, otakuWeights: { oshihen: 22, overseas: 18, kogi: 18, cheki_whale: 16, mix: 12, uo_fan: 14 }, hazards: ['cable', 'coffee', 'howling', 'barrier'] },
+    boss: { title: '최종 쟁탈전! 여제 「세레나」 vs 츄시', subtitle: '네카의 위치를 포착하고 유혹을 막아내 영원한 단오시 선언을 완성하라!', kind: 'rival_team', rivalTeamId: 'eclipse_moon', featuredBoss: 'serena', targetSeconds: 62, difficulty: 1.5 },
+    preStory: [
+      { speaker: 'serena', text: '네온도, 크림슨도 넘고 결국 나와 마주했구나, 츄시. 오늘 밤 네카의 킹블 색을 두고 마지막 승부를 내자.' },
+      { speaker: 'neka', text: '홍대 지하에서 시작해 내 위치를 한 번도 놓치지 않았던 말랑☆스타즈… 그리고 최강 이클립스✦문.' },
+      { speaker: 'neka', text: '지금부터 무대 위에서 내 마음을 완전히 훔친 팀의 색으로, 평생 킹블을 흔들겠어!!' },
+      { speaker: 'chusi', text: '네카 님!! 어떤 구역에 계셔도 제가 제일 먼저 찾아가서 최고의 레스 드릴게요!! 운명의 파이널 출발!!' }
+    ],
+    postStory: [
+      { speaker: 'neka', text: '(노랑 황금 킹블을 높이 들며) 결정했어!! 전설의 오타 네카의 영원한 오시는— 츄시와 「말랑☆스타즈」다!!' },
+      { speaker: 'serena', text: '…완벽한 패배야. 네카의 눈빛이 저렇게 빛나는 건 처음 봐. 축하해, 츄시.' },
+      { speaker: 'chusi', text: '네카 님!! 정말 감사해요!! 네카 님이 계신 곳이 바로 우리의 센터예요! 앞으로도 영원히 함께 달려요!!' }
     ]
   }
 ]);

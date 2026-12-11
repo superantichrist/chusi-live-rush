@@ -14,7 +14,7 @@ import {
   CHAPTERS
 } from './data.js';
 import { dailyFortune, localDateKey, makeTourRun } from './journey.js';
-import { LiveRushEngine, STAGE_W } from './engine.js';
+import { LiveRushEngine, STAGE_W, NEKA_LANES } from './engine.js';
 import { StageRenderer } from './renderer.js';
 import { StoryPlayer } from './story.js';
 import {
@@ -255,9 +255,9 @@ function updateHome() {
   const ch = CHAPTERS[chIdx];
   const allCleared = save.clearedChapters.length >= CHAPTERS.length;
   $('story-play-label').textContent = allCleared
-    ? `▶ 최종 아레나 왕좌전 · CH.${ch.number}`
+    ? `▶ 운명의 파이널 · CH.${ch.number} 「네카」`
     : `▶ 스토리 라이브 · CH.${ch.number} / ${CHAPTERS.length}`;
-  $('story-play-sub').textContent = ch.title;
+  $('story-play-sub').textContent = ch.nekaSpot ? `👑 네카 목격: ${ch.nekaSpot.zone}` : ch.title;
 
   if (save.tourResume) {
     $('tour-play-label').textContent = `✦ 투어 바로 이어하기 · 웨이브 ${save.tourResume.waveIndex + 1}`;
@@ -310,6 +310,22 @@ function updatePlayHUD() {
       gritEl.textContent = s.gritRevives > 0
         ? (pctChance > 0 ? `🔥 승부욕×${s.gritRevives} (${pctChance}%)` : `🔥 승부욕×${s.gritRevives} MAX`)
         : `🔥 승부욕 ${pctChance}%`;
+    }
+  }
+  const nekaEl = $('hud-neka');
+  if (nekaEl) {
+    const showNeka = Boolean(s.nekaCurrentLane || s.stageConfig?.nekaConfig?.enabled);
+    nekaEl.hidden = !showNeka;
+    if (showNeka) {
+      const danger = s.nekaStatus === 'tempted';
+      nekaEl.classList.toggle('is-danger', danger);
+      if (s.nekaCurrentLane && NEKA_LANES[s.nekaCurrentLane]) {
+        nekaEl.textContent = danger
+          ? `🚨 네카 유혹! ${NEKA_LANES[s.nekaCurrentLane].short}`
+          : `👑 네카 ${NEKA_LANES[s.nekaCurrentLane].short}`;
+      } else {
+        nekaEl.textContent = s.nekaWins > 0 ? `👑 네카 확보×${s.nekaWins}` : '🔍 네카 탐색중';
+      }
     }
   }
 
@@ -433,6 +449,24 @@ function onEngineEvent(ev) {
     if (save.settings.haptics && navigator.vibrate) navigator.vibrate([25, 30, 45]);
     toast(`🔥 츄시의 승부욕 발동!! 컨디션 ♥${ev.hp}/${ev.maxHp} 회복!`);
     addNews('🔥 츄시의 승부욕 기적 부활!', `보스전 절체절명의 위기에서 컨디션 일부 회복(${ev.hp}/${ev.maxHp})으로 반격했어요!`);
+  }
+  if (ev.type === 'neka_spot') {
+    sfx('perfect');
+    recordDiscovery('otaku', 'neka');
+  }
+  if (ev.type === 'neka_won') {
+    sfx('uo');
+    recordDiscovery('otaku', 'neka');
+    save.nekaWins = (save.nekaWins || 0) + 1;
+    save.nekaHeart = Math.min(100, (save.nekaHeart ?? 50) + 7);
+    persist();
+    if (save.settings.haptics && navigator.vibrate) navigator.vibrate([16, 20, 24]);
+  }
+  if (ev.type === 'neka_stolen') {
+    sfx('hurt');
+    save.nekaStolen = (save.nekaStolen || 0) + 1;
+    save.nekaHeart = Math.max(0, (save.nekaHeart ?? 50) - 8);
+    persist();
   }
   if (ev.type === 'boss') {
     sfx('boss');
@@ -705,13 +739,25 @@ function handleStageClear(ev) {
     if (ev.rivalTeamId && save.rivalTeams?.[ev.rivalTeamId]) {
       save.rivalTeams[ev.rivalTeamId].lossesAgainstUs++;
     }
+    if (ch.nekaSpot) {
+      const nextCh = CHAPTERS[ev.chapterIndex + 1];
+      save.nekaHeart = ch.number === 30 ? 100 : Math.min(100, (save.nekaHeart ?? 50) + 6 + (ev.nekaWins || 0) * 2);
+      save.nekaLocation = ch.number === 30
+        ? '💛 말랑☆스타즈 최전열 고정! (영원한 단오시 선언)'
+        : nextCh?.nekaSpot
+          ? `${nextCh.venue} · ${nextCh.nekaSpot.zone} (CH.${nextCh.number})`
+          : `${ch.venue} · ${ch.nekaSpot.zone}`;
+      unlockNotes.push(`👑 네카의 마음 ${save.nekaHeart}% · 다음 행방 포착!`);
+    }
   }
   persist();
 
   const showResultCard = () => {
     setScreen('result');
     $('result-eyebrow').textContent = `CH.${ch.number} LIVE CLEAR!`;
-    $('result-title').textContent = ch.number === 20 ? '그랜드 아레나 전설의 챔피언!!' : `${ch.title} 클리어!`;
+    $('result-title').textContent = ch.number === 30
+      ? '👑 네카의 영원한 오시 등극!!'
+      : ch.number === 20 ? '그랜드 아레나 전설의 챔피언!!' : `${ch.title} 클리어!`;
     $('result-img').src = ch.unlockIdol ? IDOLS[ch.unlockIdol].sprite : IDOLS.chusi.sprite;
     $('result-grid').innerHTML = `
       <div class="stat-tile"><small>총 점수</small><strong>${ev.score.toLocaleString('ko-KR')}</strong></div>
@@ -763,6 +809,12 @@ function handleStageFail(ev) {
   if (ev.rivalTeamId && RIVAL_TEAMS[ev.rivalTeamId]) {
     const dyn = applyBossDefeatDynamics(save, ev.rivalTeamId, ev.activeSquad || save.selectedSquad);
     defeatNote = dyn.message;
+    const ch = CHAPTERS[ev.chapterIndex];
+    if (ch?.nekaSpot) {
+      save.nekaHeart = Math.max(0, (save.nekaHeart ?? 50) - 9);
+      save.nekaLocation = `🚨 ${RIVAL_TEAMS[ev.rivalTeamId].name} 구역으로 이동 중… (${ch.nekaSpot.zone})`;
+      defeatNote += ` · 👑 네카의 마음이 ${RIVAL_TEAMS[ev.rivalTeamId].name} 쪽으로 기울었습니다! (네카 마음 ${save.nekaHeart}%)`;
+    }
     addNews(dyn.defectedIdolId ? '🚨 충격! 동료 라이벌 이적!' : '보스전 패배 · 오타 유출', dyn.message);
   }
 
@@ -1060,29 +1112,57 @@ function openSquadModal(tab = regimeTab) {
   });
 }
 
-// 20-Chapter 4-Act Story Selector!
+// 30-Chapter 6-Act Story Selector (ACT 5~6: Season 2 VIP Neka Rivalry War!)
 function openChaptersModal(act = chapterAct) {
   chapterAct = act;
-  const maxUnlocked = Math.min(CHAPTERS.length - 1, save.clearedChapters.length);
+  const maxAct14Unlocked = Math.min(19, save.clearedChapters.filter(i => i < 20).length);
+  const maxAct56Cleared = save.clearedChapters.filter(i => i >= 20).reduce((m, i) => Math.max(m, i), 19);
+  const maxAct56Unlocked = Math.min(CHAPTERS.length - 1, Math.max(20, maxAct56Cleared + 1));
   const actList = CHAPTERS.filter(ch => ch.act === act);
   const actTitles = {
     1: 'ACT 1 (1~5) · 홍대 지하 2층 → 단독 만석',
     2: 'ACT 2 (6~10) · 네온☆블레이드 격돌!',
     3: 'ACT 3 (11~15) · 크림슨♥하츠 록 전쟁!',
-    4: 'ACT 4 (16~20) · 이클립스✦문 최종 왕좌전!'
+    4: 'ACT 4 (16~20) · 이클립스✦문 최종 왕좌전!',
+    5: 'ACT 5 (21~25) · 👑 전설의 오타 「네카」 탐색전!',
+    6: 'ACT 6 (26~30) · 👑 네카 마음 4팀 총력 쟁탈전!'
   };
 
+  const nekaHeart = Math.max(0, Math.min(100, save.nekaHeart ?? 50));
+  const nekaStatusLabel = nekaHeart >= 85
+    ? '💛 말랑☆스타즈 열렬 오시 상태!'
+    : nekaHeart >= 55
+      ? '✨ 말랑☆스타즈 쪽으로 기우는 중!'
+      : nekaHeart >= 40
+        ? '⚖️ 4팀 팽팽한 저울질 중…'
+        : '🚨 라이벌 팀 쪽으로 흔들리는 위기!';
+
+  const nekaCardHtml = act >= 5 ? `
+    <section class="neka-tracker-card">
+      <div class="regime-top">
+        <strong style="color:#ffdf4d;">👑 VIP 키 오타 「네카」 실시간 행방</strong>
+        <span class="ticket-pill">마음 ${nekaHeart}%</span>
+      </div>
+      <small style="color:#fff;font-weight:800;font-size:12px;">📍 목격 위치: ${esc(save.nekaLocation || '홍대 라이브 골목 · 좌측 2열')}</small>
+      <div class="neka-heart-bar"><i style="width:${nekaHeart}%"></i></div>
+      <small style="color:var(--text-dim);font-size:11px;">${nekaStatusLabel} · 무대 확보 ${save.nekaWins || 0}회 / 뺏김 ${save.nekaStolen || 0}회</small>
+    </section>
+  ` : '';
+
   const html = `
-    <div class="tab-bar">
+    <div class="tab-bar tab-bar-6">
       <button class="tab-btn ${act === 1 ? 'active' : ''}" data-act="1">ACT 1</button>
       <button class="tab-btn ${act === 2 ? 'active' : ''}" data-act="2">ACT 2</button>
       <button class="tab-btn ${act === 3 ? 'active' : ''}" data-act="3">ACT 3</button>
       <button class="tab-btn ${act === 4 ? 'active' : ''}" data-act="4">ACT 4</button>
+      <button class="tab-btn ${act === 5 ? 'active' : ''}" data-act="5">👑 ACT 5</button>
+      <button class="tab-btn ${act === 6 ? 'active' : ''}" data-act="6">👑 ACT 6</button>
     </div>
+    ${nekaCardHtml}
     <p class="modal-intro"><b>${actTitles[act]}</b> · 총 ${save.clearedChapters.length} / ${CHAPTERS.length} 클리어</p>
     ${actList.map(ch => {
       const idx = ch.number - 1;
-      const unlocked = idx <= maxUnlocked;
+      const unlocked = idx >= 20 ? idx <= maxAct56Unlocked : idx <= maxAct14Unlocked;
       const cleared = save.clearedChapters.includes(idx);
       const rTeam = ch.boss?.rivalTeamId ? RIVAL_TEAMS[ch.boss.rivalTeamId] : null;
       const rAff = rTeam ? AFFINITIES[rTeam.affinity] : null;
@@ -1090,8 +1170,9 @@ function openChaptersModal(act = chapterAct) {
         <article class="list-card ${unlocked ? '' : 'locked'}">
           <div class="card-thumb" style="border:2px solid ${ch.theme.accent};font-size:13px;font-weight:900;">CH.${ch.number}</div>
           <div class="card-info">
-            <span class="chip-tag" style="background:${ch.theme.accent}">${cleared ? 'CLEAR ✓' : unlocked ? '도전 가능' : '잠금'}</span>
+            <span class="chip-tag" style="background:${ch.theme.accent}">${cleared ? 'CLEAR ✓' : unlocked ? (idx === 20 ? '시즌2 개막!' : '도전 가능') : '잠금'}</span>
             ${rTeam ? `<span class="chip-tag" style="background:${rTeam.color}">⚔️ ${rTeam.name} (${rAff.icon}${rAff.name})</span>` : ''}
+            ${ch.nekaSpot ? `<span class="chip-tag" style="background:#ffdf4d">📍 ${esc(ch.nekaSpot.zone)}</span>` : ''}
             <strong>${ch.title}</strong>
             <small>${ch.subtitle}</small>
           </div>
@@ -1100,7 +1181,7 @@ function openChaptersModal(act = chapterAct) {
       `;
     }).join('')}
   `;
-  openModal('20-CHAPTER STORY', '스토리 챕터 선택 (1~20)', html);
+  openModal('30-CHAPTER STORY', '스토리 챕터 선택 (1~30)', html);
   $('modal-body').querySelectorAll('[data-act]').forEach(btn => {
     btn.addEventListener('click', () => openChaptersModal(Number(btn.dataset.act)));
   });
@@ -1139,7 +1220,7 @@ function openAlbumModal(tab = albumTab) {
       const found = save.foundOtaku.includes(id);
       return `
         <article class="list-card ${found ? '' : 'locked'}">
-          <div class="card-thumb" style="border:2px solid ${o.color}">${found ? '🔦' : '❓'}</div>
+          <div class="card-thumb" style="border:2px solid ${o.color}">${found ? (id === 'neka' ? '👑' : '🔦') : '❓'}</div>
           <div class="card-info">
             <span class="chip-tag" style="background:${o.color}">${o.badge}</span>
             <span class="chip-tag" style="background:${aff.color}">${aff.icon}${aff.name}</span>
@@ -1267,7 +1348,8 @@ function openSettingsModal() {
       <small style="display:block;color:var(--text-dim);margin-top:4px;line-height:1.5;">
         • <b>속성 상성</b>: ☀해피 &gt; 🌙몽환 &gt; 🔥열정 &gt; ❄쿨 &gt; ☀해피 (✨팝 만능).<br>
         • <b>라이벌 보스전 승리 시</b>: 흔들린 상대 멤버에게 <b>영입 제의</b>(수락/거절) 또는 <b>쿨하게 배웅</b>(호감도 대폭 UP!)·<b>오시헨 흡수</b>를 선택하세요!<br>
-        • <b>보스전 패배 시</b>: 오타 일부가 오시헨되고, 의리파가 아닌 동료가 라이벌 팀으로 이적할 수 있습니다(다시 이기면 탈환 가능!).
+        • <b>보스전 패배 시</b>: 오타 일부가 오시헨되고, 의리파가 아닌 동료가 라이벌 팀으로 이적할 수 있습니다(다시 이기면 탈환 가능!).<br>
+        • <b>👑 VIP 오타 「네카」 (CH.21~30)</b>: 객석 좌·중·우 구역을 이동하는 핵심 오타! 위치를 포착해 먼저 입덕시키면 점유율 +18% &amp; 체키 ×2, 라이벌에게 유혹당해 뺏기면 점유율 -18%!
       </small>
     </div>
   `;

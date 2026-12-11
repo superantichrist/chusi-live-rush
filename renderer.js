@@ -1,5 +1,5 @@
 import { IDOLS, IDOL_IDS, ITEM_TYPES, HAZARD_TYPES, RIVAL_TEAMS, AFFINITIES } from './data.js';
-import { STAGE_W, STAGE_H, PLAYER_Y, DD_COLORS } from './engine.js';
+import { STAGE_W, STAGE_H, PLAYER_Y, DD_COLORS, NEKA_LANES, laneFromX } from './engine.js';
 
 function drawHeart(ctx, x, y, size, color, stroke = null) {
   ctx.save();
@@ -87,6 +87,13 @@ export class StageRenderer {
     } else if (event.type === 'chusi_revive') {
       this.spawnBurst(state.playerX, PLAYER_Y - 6, '#ffd83b', 30, 'heart');
       this.spawnBurst(state.playerX, PLAYER_Y - 6, '#ff6b00', 26, 'spark');
+    } else if (event.type === 'neka_spot') {
+      this.spawnBurst(event.x || STAGE_W / 2, 180, '#ffdf4d', 18, 'spark');
+    } else if (event.type === 'neka_won') {
+      this.spawnBurst(event.x, event.y, '#ffdf4d', 28, 'heart');
+      this.spawnBurst(event.x, event.y, '#4de1d6', 18, 'spark');
+    } else if (event.type === 'neka_stolen') {
+      this.spawnBurst(event.x, event.y, '#ff4769', 22, 'spark');
     } else if (event.type === 'cheki_snap') {
       this.spawnBurst(STAGE_W / 2, STAGE_H * 0.44, '#ffd83b', 18, 'heart');
     }
@@ -140,6 +147,9 @@ export class StageRenderer {
 
     // Otakus
     for (const o of s.otakus) this.drawOtaku(ctx, o, s);
+
+    // VIP Neka Rival-Hunt Tether & Live Lane Pointer Guide!
+    this.drawNekaLocatorOverlay(ctx, s);
 
     // Res bullets
     for (const b of s.bullets) this.drawBullet(ctx, b);
@@ -613,17 +623,40 @@ export class StageRenderer {
 
     // Tempted otaku urgent warning ring + countdown arc!
     if (o.mood === 'tempted' && !o.converted) {
-      const ratio = Math.max(0, Math.min(1, (o.temptTimer || 0) / 2.8));
+      const denom = o.type === 'neka' ? 3.5 : 2.8;
+      const ratio = Math.max(0, Math.min(1, (o.temptTimer || 0) / denom));
       ctx.save();
       ctx.strokeStyle = '#ff2e88';
-      ctx.lineWidth = 4;
+      ctx.lineWidth = o.type === 'neka' ? 5 : 4;
       ctx.beginPath();
-      ctx.arc(0, 0, r + 10, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio);
+      ctx.arc(0, 0, r + 11, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio);
       ctx.stroke();
-      ctx.fillStyle = 'rgba(255, 46, 136, 0.22)';
+      ctx.fillStyle = 'rgba(255, 46, 136, 0.24)';
       ctx.beginPath();
-      ctx.arc(0, 0, r + 9, 0, Math.PI * 2);
+      ctx.arc(0, 0, r + 10, 0, Math.PI * 2);
       ctx.fill();
+      ctx.restore();
+    } else if (o.type === 'neka' && !o.converted) {
+      // Golden VIP Spotlight Halo & Radar Ring around Neka!
+      ctx.save();
+      const pulse = 0.72 + 0.28 * Math.sin(this.time * 7);
+      const rg = ctx.createRadialGradient(0, 0, 8, 0, 0, r + 24);
+      rg.addColorStop(0, `rgba(255, 223, 77, ${0.42 * pulse})`);
+      rg.addColorStop(0.65, `rgba(255, 190, 46, ${0.18 * pulse})`);
+      rg.addColorStop(1, 'rgba(255, 223, 77, 0)');
+      ctx.fillStyle = rg;
+      ctx.beginPath();
+      ctx.arc(0, 0, r + 24, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = '#ffdf4d';
+      ctx.lineWidth = 3;
+      ctx.setLineDash([7, 5]);
+      ctx.lineDashOffset = -this.time * 28;
+      ctx.beginPath();
+      ctx.arc(0, 0, r + 11, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
       ctx.restore();
     } else if (o.mood === 'wavering' && !o.converted) {
       ctx.save();
@@ -698,7 +731,8 @@ export class StageRenderer {
       camera: '#1e3a5f',
       newbie: '#2f6f52',
       kogi: '#2b1b47',
-      overseas: '#9f1239'
+      overseas: '#9f1239',
+      neka: '#26144d'
     };
     ctx.fillStyle = shirtMap[o.type] || '#4b5563';
     ctx.beginPath();
@@ -724,10 +758,31 @@ export class StageRenderer {
     ctx.stroke();
 
     // Hair cap
-    ctx.fillStyle = o.type === 'frontrow' ? '#2c1845' : '#262335';
+    ctx.fillStyle = o.type === 'neka' ? '#1e1038' : o.type === 'frontrow' ? '#2c1845' : '#262335';
     ctx.beginPath();
     ctx.arc(0, -r * 0.26, r * 0.54, Math.PI * 1.05, Math.PI * -0.05);
     ctx.fill();
+
+    // VIP Neka Golden Crown!
+    if (o.type === 'neka') {
+      ctx.save();
+      ctx.translate(0, -r * 0.72);
+      ctx.fillStyle = '#ffdf4d';
+      ctx.strokeStyle = '#92400e';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(-11, 5);
+      ctx.lineTo(-13, -7);
+      ctx.lineTo(-5, -1);
+      ctx.lineTo(0, -10);
+      ctx.lineTo(5, -1);
+      ctx.lineTo(13, -7);
+      ctx.lineTo(11, 5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
 
     // Facial expression reflecting real-time emotional state
     const ey = -r * 0.12;
@@ -861,8 +916,29 @@ export class StageRenderer {
     } else if (o.type === 'mix') {
       drawStick(-r * 0.72, 2, -0.45 - sway * 1.4, '#ff8a3d');
       drawStick(r * 0.72, 2, 0.45 + sway * 1.4, '#ffd83b');
+    } else if (o.type === 'neka') {
+      const col = o.mood === 'tempted' ? '#ff2e88' : '#ffdf4d';
+      drawStick(-r * 0.82, 0, -0.42 - sway * 1.3, col);
+      drawStick(r * 0.82, 0, 0.42 + sway * 1.3, '#4de1d6');
     } else {
       drawStick(r * 0.72, 2, 0.35 + sway, o.converted ? '#ffd83b' : stickColor);
+    }
+
+    // VIP Neka persistent Name & Location pill beneath feet!
+    if (o.type === 'neka') {
+      const laneInfo = NEKA_LANES[laneFromX(o.x)];
+      const tag = `👑 네카 · ${laneInfo.short}`;
+      ctx.font = '900 10.5px "Pretendard", sans-serif';
+      const nw = ctx.measureText(tag).width + 14;
+      drawRoundedRect(ctx, -nw / 2, r + 11, nw, 18, 9);
+      ctx.fillStyle = o.mood === 'tempted' ? 'rgba(92, 10, 48, 0.95)' : 'rgba(24, 14, 48, 0.94)';
+      ctx.fill();
+      ctx.strokeStyle = o.mood === 'tempted' ? '#ff2e88' : '#ffdf4d';
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+      ctx.fillStyle = o.mood === 'tempted' ? '#ffd0e2' : '#ffdf4d';
+      ctx.textAlign = 'center';
+      ctx.fillText(tag, 0, r + 23.5);
     }
 
     // Mini HP bar for multi-hit non-converted fans
@@ -924,6 +1000,60 @@ export class StageRenderer {
       ctx.restore();
     }
 
+    ctx.restore();
+  }
+
+  drawNekaLocatorOverlay(ctx, s) {
+    const neka = s.otakus.find(o => o.type === 'neka' && !o.converted);
+    if (!neka) return;
+
+    ctx.save();
+    // Vertical golden lane spotlight beam from top to Neka's exact position!
+    const isDanger = neka.mood === 'tempted';
+    const beamGrad = ctx.createLinearGradient(neka.x, 120, neka.x, PLAYER_Y - 30);
+    beamGrad.addColorStop(0, isDanger ? 'rgba(255, 46, 136, 0.22)' : 'rgba(255, 223, 77, 0.16)');
+    beamGrad.addColorStop(0.6, isDanger ? 'rgba(255, 46, 136, 0.08)' : 'rgba(255, 223, 77, 0.06)');
+    beamGrad.addColorStop(1, 'rgba(255, 223, 77, 0)');
+    ctx.fillStyle = beamGrad;
+    ctx.fillRect(neka.x - 38, 120, 76, PLAYER_Y - 150);
+
+    // If Rival Boss is tempting Neka, draw an unmistakable pulsing tether beam from Boss -> Neka!
+    if (isDanger) {
+      const boss = s.otakus.find(o => o.isBoss && !o.converted);
+      if (boss) {
+        ctx.strokeStyle = '#ff2e88';
+        ctx.lineWidth = 3.5;
+        ctx.setLineDash([8, 6]);
+        ctx.lineDashOffset = -this.time * 60;
+        ctx.beginPath();
+        ctx.moveTo(boss.x, boss.y + 18);
+        ctx.lineTo(neka.x, neka.y - 12);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+    }
+
+    // Directional guide pill near player when Chusi isn't aligned with Neka's lane!
+    const dx = neka.x - s.playerX;
+    if (Math.abs(dx) > 46) {
+      const dir = dx < 0 ? '◀' : '▶';
+      const label = isDanger
+        ? `${dir} 네카 유혹 중! 급히 이동 ${dir}`
+        : `${dir} 네카 위치 (${NEKA_LANES[laneFromX(neka.x)].short}) ${dir}`;
+      ctx.font = '900 11.5px "Pretendard", sans-serif';
+      const w = ctx.measureText(label).width + 20;
+      const gx = Math.max(12, Math.min(STAGE_W - w - 12, (s.playerX + neka.x) * 0.5 - w / 2));
+      const gy = PLAYER_Y - 76;
+      drawRoundedRect(ctx, gx, gy, w, 24, 12);
+      ctx.fillStyle = isDanger ? 'rgba(92, 10, 48, 0.94)' : 'rgba(24, 15, 46, 0.92)';
+      ctx.fill();
+      ctx.strokeStyle = isDanger ? '#ff2e88' : '#ffdf4d';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.fillStyle = isDanger ? '#ffd0e2' : '#ffdf4d';
+      ctx.textAlign = 'center';
+      ctx.fillText(label, gx + w / 2, gy + 16);
+    }
     ctx.restore();
   }
 

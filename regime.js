@@ -74,7 +74,12 @@ export function defaultSave() {
     releaseBoostReady: false,
     regimeHistory: [],
     // v3 Rival Teams & Sangokushi Diplomacy state
-    rivalTeams: defaultRivalTeams()
+    rivalTeams: defaultRivalTeams(),
+    // v3.2 VIP Key Otaku "Neka" Rivalry Tracker (lossless additive fields)
+    nekaHeart: 50,
+    nekaLocation: '홍대 라이브 골목 · 좌측 2열 기둥 뒤 (CH.21 목격 제보!)',
+    nekaWins: 0,
+    nekaStolen: 0
   };
 }
 
@@ -163,6 +168,10 @@ export function migrateAndNormalizeSave(raw, todayKey = localDateKey()) {
   if (Number.isFinite(raw.scoreMilestoneStep)) base.scoreMilestoneStep = Math.max(0, Math.floor(raw.scoreMilestoneStep));
   if (typeof raw.releaseBoostReady === 'boolean') base.releaseBoostReady = raw.releaseBoostReady;
   if (Array.isArray(raw.regimeHistory)) base.regimeHistory = raw.regimeHistory.slice(0, 30);
+  if (Number.isFinite(raw.nekaHeart)) base.nekaHeart = Math.max(0, Math.min(100, Math.floor(raw.nekaHeart)));
+  if (typeof raw.nekaLocation === 'string' && raw.nekaLocation.trim()) base.nekaLocation = raw.nekaLocation.slice(0, 80);
+  if (Number.isFinite(raw.nekaWins)) base.nekaWins = Math.max(0, Math.floor(raw.nekaWins));
+  if (Number.isFinite(raw.nekaStolen)) base.nekaStolen = Math.max(0, Math.floor(raw.nekaStolen));
 
   let migratedFromV1 = false;
   let migratedToV3 = false;

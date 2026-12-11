@@ -20,11 +20,22 @@ import {
 } from '../regime.js';
 import { LiveRushEngine } from '../engine.js';
 
-test('20 chapters, 15 idols, 12 otaku, and cyclic affinities are properly defined', () => {
-  assert.equal(CHAPTERS.length, 20);
+test('30 chapters (including CH.21-30 Neka Rivalry War), 15 idols, 13 otaku, and cyclic affinities are properly defined', () => {
+  assert.equal(CHAPTERS.length, 30);
   assert.equal(IDOL_IDS.length, 15);
-  assert.equal(OTAKU_IDS.length, 12);
+  assert.equal(OTAKU_IDS.length, 13);
+  assert.ok(OTAKU_IDS.includes('neka'));
   assert.equal(RIVAL_TEAM_IDS.length, 3);
+
+  // Verify ACT 5 (CH.21-25) & ACT 6 (CH.26-30) all have Neka spot metadata & rival boss battles
+  const nekaChapters = CHAPTERS.slice(20);
+  assert.equal(nekaChapters.length, 10);
+  for (const ch of nekaChapters) {
+    assert.ok(ch.act === 5 || ch.act === 6);
+    assert.ok(ch.nekaSpot && ch.nekaSpot.zone, `CH.${ch.number} must have nekaSpot`);
+    assert.equal(ch.nekaConfig?.enabled, true);
+    assert.equal(ch.boss?.kind, 'rival_team');
+  }
 
   // Cyclic RPS affinity multipliers: SUN > MYSTIC > PASSION > COOL > SUN
   assert.equal(affinityMultiplier('sun', 'mystic'), 1.35);
@@ -231,4 +242,65 @@ test('otaku emotional shifts emit explicit transition badges and linger longer f
   assert.ok(moodEvents.some(e => e.transition === '😑→😳' && e.stage === 'wavering'));
   assert.ok(moodEvents.some(e => e.transition === '😳→😍' && e.stage === 'converted'));
   assert.ok(engine.state.moodFeed.length >= 2);
+});
+
+test('VIP otaku Neka spawns with tracked lane, relocates across zones, is prioritized by rival boss hunts, and swings audience share by +-18%', () => {
+  const events = [];
+  const engine = new LiveRushEngine(e => events.push(e), () => 0.5);
+  engine.startStory(20, ['chusi', 'coco', 'berry'], undefined, {
+    rivalRosters: { neon_blade: ['reina', 'karin'] }
+  }); // CH.21 Neka Debut!
+
+  assert.equal(engine.state.stageConfig.number, 21);
+  assert.equal(engine.state.stageConfig.nekaSpot.lane, 'left');
+
+  // Spawn Neka in left lane & verify live radar state
+  const neka = engine.spawnNeka('left');
+  assert.ok(neka);
+  assert.equal(neka.nekaLane, 'left');
+  assert.equal(engine.state.nekaCurrentLane, 'left');
+  assert.equal(engine.state.nekaStatus, 'roaming');
+  assert.ok(events.some(e => e.type === 'neka_spot' && e.lane === 'left'));
+
+  // Let Neka glide in and relocate to a different lane after relocateTimer expires
+  neka.y = 260;
+  neka.relocateTimer = 0.02;
+  engine.updateOtakus(0.04, 1);
+  assert.notEqual(neka.nekaLane, 'left', 'Neka relocates to a different zone so player must track location');
+
+  // Start Rival Boss battle -> boss attack must prioritize tempting Neka first!
+  engine.spawnBossWave(engine.state.stageConfig.boss);
+  engine.state.audienceShare = 50;
+  engine.triggerRivalBossAttack();
+  assert.equal(neka.mood, 'tempted');
+  assert.equal(engine.state.nekaStatus, 'tempted');
+  assert.ok(neka.temptTimer >= 3.4);
+
+  // Rescuing & converting Neka grants massive +14% rescue + +18% conversion audience share swing & drops 2 golden chekis!
+  engine.hitOtaku(neka, { power: 20, affinity: 'pop', crit: false });
+  assert.equal(neka.converted, true);
+  assert.equal(engine.state.nekaWins, 1);
+  assert.ok(engine.state.audienceShare >= 80, `expected big share swing >= 80, got ${engine.state.audienceShare}`);
+  assert.ok(events.some(e => e.type === 'neka_won'));
+  assert.ok(engine.state.items.filter(i => i.type === 'cheki').length >= 2);
+
+  // Spawn a 2nd Neka and let rival steal Neka -> massive -18% audience share drop!
+  const neka2 = engine.spawnNeka('right');
+  neka2.y = 280;
+  engine.state.audienceShare = 60;
+  engine.triggerRivalBossAttack();
+  assert.equal(neka2.mood, 'tempted');
+  neka2.temptTimer = 0.01;
+  engine.updateOtakus(0.05, 1);
+  assert.equal(neka2.mood, 'stolen');
+  assert.equal(engine.state.nekaLost, 1);
+  assert.equal(engine.state.audienceShare, 42);
+  assert.ok(events.some(e => e.type === 'neka_stolen'));
+
+  // Verify lossless save migration initializes & preserves Neka fields
+  const { save } = migrateAndNormalizeSave({ version: 3, bestScore: 160000, clearedChapters: [0, 1, 20], nekaHeart: 78, nekaLocation: '성수 록 클럽' }, '2026-12-11');
+  assert.equal(save.bestScore, 160000);
+  assert.equal(save.nekaHeart, 78);
+  assert.equal(save.nekaLocation, '성수 록 클럽');
+  assert.ok(save.clearedChapters.includes(20));
 });
