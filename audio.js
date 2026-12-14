@@ -123,6 +123,23 @@
       return;
     }
 
+    if (name === 'graze') {
+      // Crisp electric spark chime for Near-Miss Graze / Just Dodge!
+      noise({ duration: 0.024, level: 0.14, type: 'highpass', freq: 4200, q: 2.0 });
+      tone({ duration: 0.09, freq: 1174.66, endFreq: 1760, type: 'sine', level: 0.095 });
+      tone({ delay: 0.03, duration: 0.11, freq: 1567.98, endFreq: 2093, type: 'triangle', level: 0.07 });
+      return;
+    }
+
+    if (name === 'cutin') {
+      // Dramatic anime cut-in whoosh + shimmering major-9th flash chord!
+      noise({ duration: 0.16, level: 0.16, type: 'bandpass', freq: 900, endFreq: 3400, q: 1.3 });
+      [523.25, 659.25, 783.99, 1174.66].forEach((f, i) => {
+        tone({ delay: 0.03 + i * 0.022, duration: 0.24, freq: f, endFreq: f * 1.015, type: 'triangle', level: 0.075 });
+      });
+      return;
+    }
+
     if (name === 'kingblade') {
       // Tactile Kingblade switch click (딸깍!) + sparkle chime
       noise({ duration: 0.025, level: 0.22, type: 'highpass', freq: 2600, q: 2.2 });

@@ -117,14 +117,18 @@ body {
 }
 
 .btn-primary {
-  background: linear-gradient(135deg, #ffe766 0%, #ffbe2e 100%);
-  box-shadow: 0 8px 24px rgba(255, 216, 59, 0.32);
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(135deg, #fff078 0%, #ffc837 52%, #ff9f1c 100%);
+  box-shadow: 0 10px 28px rgba(255, 200, 55, 0.38), inset 0 1.5px 0 rgba(255, 255, 255, 0.72);
 }
 
 .btn-tour {
-  background: linear-gradient(135deg, #ff74b8 0%, #b685ff 100%);
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(135deg, #ff6ba9 0%, #c06bff 54%, #6366f1 100%);
   color: #fff;
-  box-shadow: 0 8px 22px rgba(255, 107, 169, 0.28);
+  box-shadow: 0 10px 26px rgba(192, 107, 255, 0.36), inset 0 1.5px 0 rgba(255, 255, 255, 0.38);
 }
 
 .btn-secondary {
@@ -344,11 +348,17 @@ body {
 
 .showcase-halo {
   position: absolute;
-  width: 210px;
-  height: 210px;
+  width: 245px;
+  height: 245px;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(255, 216, 59, 0.32) 0%, rgba(255, 107, 169, 0.14) 52%, transparent 74%);
-  filter: blur(4px);
+  background: radial-gradient(circle, rgba(255, 216, 59, 0.38) 0%, rgba(255, 107, 169, 0.2) 48%, rgba(77, 225, 214, 0.08) 70%, transparent 80%);
+  filter: blur(5px);
+  animation: haloPulse 3.6s ease-in-out infinite;
+}
+
+@keyframes haloPulse {
+  0%, 100% { transform: scale(1); opacity: 0.88; }
+  50% { transform: scale(1.1); opacity: 1; }
 }
 
 .showcase-members {
@@ -548,8 +558,28 @@ body {
   font-weight: 900;
   color: #1f1135;
   background: var(--chusi);
-  padding: 2px 8px;
+  padding: 2px 9px;
   border-radius: 999px;
+  box-shadow: 0 2px 10px rgba(255, 216, 59, 0.35);
+}
+
+.combo-pill.heat-2 {
+  background: linear-gradient(135deg, #ff9e2c, #ff4f8b);
+  color: #fff;
+  box-shadow: 0 0 14px rgba(255, 79, 139, 0.65);
+}
+
+.combo-pill.heat-3 {
+  background: linear-gradient(135deg, #ffdf4d, #4de1d6, #ff6ba9);
+  color: #160928;
+  box-shadow: 0 0 18px rgba(77, 225, 214, 0.8);
+}
+
+.kb-chip.is-front-hot {
+  color: #dcfffb;
+  border-color: #4de1d6;
+  background: linear-gradient(135deg, rgba(10, 56, 66, 0.92), rgba(34, 18, 66, 0.9));
+  box-shadow: 0 0 14px rgba(77, 225, 214, 0.45);
 }
 
 .boss-hud {

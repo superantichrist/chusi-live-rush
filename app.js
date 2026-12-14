@@ -402,10 +402,17 @@ function updatePlayHUD() {
 
   const comboEl = $('hud-combo');
   comboEl.hidden = showBossHud || s.combo < 2;
-  if (s.combo >= 2) comboEl.textContent = `${s.combo} COMBO!`;
+  if (s.combo >= 2) {
+    const heatTag = s.heatTier >= 3 ? ' · 🌟LEGEND' : s.heatTier === 2 ? ' · ⚡SUPER' : s.heatTier === 1 ? ' · 🔥HYPE' : '';
+    comboEl.textContent = `${s.combo} COMBO${heatTag}`;
+    comboEl.classList.toggle('heat-2', s.heatTier === 2);
+    comboEl.classList.toggle('heat-3', s.heatTier >= 3);
+  }
 
   const kbNames = ['', '🔦 Lv.1 싱글 킹블', '🔦 Lv.2 더블 킹블', '✨ Lv.3 3갈래 킹블', '🌈 Lv.4 레인보우 MAX'];
-  $('hud-kb').textContent = kbNames[s.kingbladeLv] || kbNames[1];
+  const kbEl = $('hud-kb');
+  kbEl.textContent = s.frontRowHot ? `⚡ 최전열 ×1.25 · ${kbNames[s.kingbladeLv] || kbNames[1]}` : (kbNames[s.kingbladeLv] || kbNames[1]);
+  kbEl.classList.toggle('is-front-hot', Boolean(s.frontRowHot));
 
   const activeIds = [...s.squad];
   if (s.tourGuestId && !activeIds.includes(s.tourGuestId)) activeIds.push(s.tourGuestId);
@@ -463,6 +470,13 @@ function onEngineEvent(ev) {
 
   if (ev.type === 'shot') sfx('shot');
   if (ev.type === 'hit') sfx('hit');
+  if (ev.type === 'graze') {
+    sfx('graze');
+    if (save.settings.haptics && navigator.vibrate) navigator.vibrate(9);
+  }
+  if (ev.type === 'cutin') {
+    sfx('cutin');
+  }
   if (ev.type === 'otaku_satisfied') {
     sfx(ev.perfect ? 'perfect' : 'convert');
     recordDiscovery('otaku', ev.otakuType);

@@ -152,7 +152,14 @@ export class LiveRushEngine {
       otakus: [],
       items: [],
       hazards: [],
+      telegraphs: [],
       popups: [],
+      grazeCount: 0,
+      grazeFlash: 0,
+      frontRowHot: false,
+      heatTier: 0,
+      hitstopTimer: 0,
+      cutIn: null,
       fireTimer: 0,
       otakuTimer: 0.6,
       itemTimer: 2.2,
@@ -246,6 +253,26 @@ export class LiveRushEngine {
     return Math.max(14, rawDps + aoeDps);
   }
 
+  triggerCutIn(idolId, title, sub = '', color = '#ffd83b', duration = 1.45) {
+    this.state.cutIn = {
+      idolId: idolId && IDOLS[idolId] ? idolId : 'chusi',
+      title,
+      sub,
+      color,
+      timer: duration,
+      maxTimer: duration
+    };
+    this.emit({ type: 'cutin', idolId: this.state.cutIn.idolId, title });
+  }
+
+  getLiveHeatTier() {
+    const c = this.state.combo || 0;
+    if (c >= 45) return 3;
+    if (c >= 22) return 2;
+    if (c >= 10) return 1;
+    return 0;
+  }
+
   getChusiGritChance() {
     const s = this.state;
     if (!s.bossActive || s.gritRevives >= s.maxGritRevives) return 0;
@@ -275,21 +302,24 @@ export class LiveRushEngine {
 
     s.invulnTimer = 2.8;
     s.gritFlash = 1.15;
+    s.hitstopTimer = 0.045;
     s.shakeTimer = 0.42;
     s.shakePower = 9;
     if (s.feverTimer <= 0 && s.uoTimer <= 0) {
       s.fever = clamp(s.fever + 25, 0, 100);
     }
 
-    // Clear all active hazards so revival feels heroic and never causes an instant re-hit
+    // Clear all active hazards & telegraphed beams so revival feels heroic and never causes an instant re-hit
     for (const h of s.hazards) {
       if (!h.destroyed) h.destroyed = true;
     }
+    s.telegraphs = [];
 
     const title = isSecond ? '⚡ 츄시 초각성!! 기적의 2차 부활!!' : '🔥 츄시의 승부욕 발동!!';
     const sub = reason === 'audience_lost'
       ? `아직 안 끝났어! 객석 점유율 ${Math.round(s.audienceShare)}% 반격 · 무적 돌진!`
       : `포기 못 해! 컨디션 ♥${s.hp}/${s.maxHp} 회복 · 무적 반격!`;
+    this.triggerCutIn('chusi', isSecond ? 'CHUSI OVERDRIVE!!' : '츄시의 승부욕 발동!!', sub, '#ff9e2c', 1.65);
     this.showBanner(title, sub, '#ff9e2c', 2.9);
     this.addPopup(s.playerX, s.playerY - 58, `🔥 승부욕 부활! ♥+${s.hp}`, '#ffd83b', 19);
     this.reportOtakuMood('oshi', 'revive', '츄시가 끝까지 안 포기해!! 눈물 나!! 🔥', { fromStage: 'wavering', priority: 3 });
@@ -591,6 +621,8 @@ export class LiveRushEngine {
     if (fromUO) {
       s.uoTimer = Math.max(s.uoTimer, 3.8);
       s.uoCount++;
+      s.hitstopTimer = 0.04;
+      this.triggerCutIn(this.hasMember('coco') ? 'coco' : 'chusi', 'ULTRA ORANGE BURST!!', '전 객석 주황빛 바다 · 무적 돌진!', '#ff7b00', 1.45);
       this.showBanner('울트라 오렌지 (UO) 버스트!!', '무적 돌진 + 전원 입덕 + 점유율 급상승!', '#ff7b00', 2.2);
       this.emit({ type: 'uo_burst' });
     } else {
@@ -599,6 +631,9 @@ export class LiveRushEngine {
       s.feverTimer = (isUnit ? 4.8 : 4.0) + (s.regimeBonus.feverDurationAdd || 0);
       const label = isUnit ? `유닛곡 센터 피버! (${totalCount}인 합체)` : '츄시 레몬 피버 타임!!';
       const sub = isUnit ? `점수 ×${totalCount >= 4 ? 3 : 2} · 전 객석 하트 웨이브!` : '점수 ×2 · 초고속 레스 난사!';
+      const cutId = isUnit && s.squad[1] ? s.squad[1] : 'chusi';
+      s.hitstopTimer = 0.035;
+      this.triggerCutIn(cutId, isUnit ? `${totalCount}인 합동 피버!!` : 'CHUSI LEMON FEVER!!', sub, isUnit ? '#ff6ba9' : '#ffd83b', 1.4);
       this.showBanner(label, sub, isUnit ? '#ff6ba9' : '#ffd83b', 2.4);
       this.emit({ type: 'fever', unit: isUnit, count: totalCount });
     }
@@ -649,7 +684,7 @@ export class LiveRushEngine {
   }
 
   step(dt) {
-    const clampedDt = clamp(Number(dt) || 0, 0, 0.05);
+    let clampedDt = clamp(Number(dt) || 0, 0, 0.05);
     const s = this.state;
 
     if (s.mode === 'cheki') {
@@ -672,6 +707,19 @@ export class LiveRushEngine {
 
     if (s.mode !== 'play') return;
 
+    // Micro hitstop for crunchy AAA impact on big moments (revival, burst, phase shift)
+    if (s.hitstopTimer > 0) {
+      const consumed = Math.min(clampedDt, s.hitstopTimer);
+      s.hitstopTimer = Math.max(0, s.hitstopTimer - consumed);
+      if (s.cutIn) {
+        s.cutIn.timer -= consumed;
+        if (s.cutIn.timer <= 0) s.cutIn = null;
+      }
+      if (s.shakeTimer > 0) s.shakeTimer = Math.max(0, s.shakeTimer - consumed);
+      clampedDt -= consumed;
+      if (clampedDt <= 0.0001) return;
+    }
+
     s.elapsed += clampedDt;
     s.stageTime += clampedDt;
 
@@ -690,6 +738,13 @@ export class LiveRushEngine {
     if (s.serenaBeamFlash > 0) s.serenaBeamFlash = Math.max(0, s.serenaBeamFlash - clampedDt);
     if (s.gritFlash > 0) s.gritFlash = Math.max(0, s.gritFlash - clampedDt);
     if (s.nekaAlertTimer > 0) s.nekaAlertTimer = Math.max(0, s.nekaAlertTimer - clampedDt);
+    if (s.grazeFlash > 0) s.grazeFlash = Math.max(0, s.grazeFlash - clampedDt);
+    if (s.cutIn) {
+      s.cutIn.timer -= clampedDt;
+      if (s.cutIn.timer <= 0) s.cutIn = null;
+    }
+    s.frontRowHot = s.playerY <= 445;
+    s.heatTier = this.getLiveHeatTier();
 
     // Squad passives
     if ((this.hasMember('luna') || this.hasMember('noa') || this.hasMember('karin')) && s.shield < 1) {
@@ -900,6 +955,7 @@ export class LiveRushEngine {
     this.updateOtakus(clampedDt, speedMult);
     this.updateItems(clampedDt, speedMult);
     this.updateHazards(clampedDt, speedMult);
+    this.updateTelegraphs(clampedDt);
     this.updatePopups(clampedDt);
 
     if (s.bossActive) {
@@ -923,16 +979,20 @@ export class LiveRushEngine {
     if (s.bossPhase === 1 && hpRatio <= 0.66) {
       s.bossPhase = 2;
       s.bossPhaseGuard = 0.85;
+      s.hitstopTimer = 0.04;
       s.shakeTimer = 0.3;
       s.shakePower = 6;
+      this.triggerCutIn(s.rivalFeaturedBoss || team.leader, `PHASE 2 · ${team.name}`, '3갈래 유혹 파동 & 앙코르 빔 개방!', team.color, 1.45);
       this.showBanner(`🔥 PHASE 2 · ${team.name} 피버 돌입!!`, '3갈래 유혹 파동 & 오시헨 공세 강화!', team.color, 2.3);
       this.reportOtakuMood('oshihen', 'tempted', `${team.name} 피버 터졌다!! 흔들려!!`, { fromStage: 'init', priority: 3 });
       this.emit({ type: 'boss', title: 'PHASE 2' });
     } else if (s.bossPhase === 2 && hpRatio <= 0.33) {
       s.bossPhase = 3;
       s.bossPhaseGuard = 0.85;
+      s.hitstopTimer = 0.045;
       s.shakeTimer = 0.35;
       s.shakePower = 7;
+      this.triggerCutIn(s.rivalFeaturedBoss || team.leader, 'FINAL PHASE · CLIMAX!!', '최후의 앙코르 데스매치 돌입!', '#ff4769', 1.55);
       this.showBanner(`⚡ FINAL PHASE · 최후의 앙코르 데스매치!!`, '탄막을 피하고 객석 점유율을 사수하라!', '#ff4769', 2.4);
       this.reportOtakuMood('kogi', 'wavering', '양 팀 다 미쳤다!! 누가 이길지 모르겠어!!', { fromStage: 'init', priority: 3 });
       this.emit({ type: 'boss', title: 'PHASE 3' });
@@ -964,11 +1024,14 @@ export class LiveRushEngine {
         spawnWave(b.x, b.y + 24, aimVx > 0 ? -75 : 75, spdBase * 0.92, 56);
       }
     } else if (s.bossPhase === 2) {
-      // Phase 2: 3-way fan charm spread (clear dodgeable lanes!)
+      // Phase 2: 3-way fan charm spread + periodic telegraphed Encore Spotlight Beam!
       const fanVxs = [-95, 0, 95];
       fanVxs.forEach(vx => spawnWave(b.x, b.y + 24, vx, spdBase, 56));
+      if (s.rivalPatternStep % 3 === 0) {
+        this.spawnBossTelegraphBeam(s.playerX, teamColor, 58);
+      }
     } else {
-      // Phase 3: Alternating 3-lane wall with wide safe gap OR fast aimed twin barrage!
+      // Phase 3: Alternating 3-lane wall OR fast twin barrage + telegraphed Encore Beam!
       if (s.rivalPatternStep % 2 === 0) {
         const safeLane = s.rivalPatternStep % 4 === 0 ? 1 : 2;
         const laneXs = [68, 162, 258, 352];
@@ -979,6 +1042,9 @@ export class LiveRushEngine {
         const aimVx = clamp((s.playerX - b.x) * 0.55, -125, 125);
         spawnWave(b.x - 18, b.y + 24, aimVx - 45, spdBase * 1.12, 54);
         spawnWave(b.x + 18, b.y + 24, aimVx + 45, spdBase * 1.12, 54);
+        if (s.rivalPatternStep % 3 === 0) {
+          this.spawnBossTelegraphBeam(s.playerX, '#ff2e88', 62);
+        }
       }
     }
 
@@ -1000,20 +1066,88 @@ export class LiveRushEngine {
     }
   }
 
+  spawnBossTelegraphBeam(targetX, color = '#ff2e88', width = 60) {
+    const s = this.state;
+    if (s.telegraphs.length >= 2) return;
+    s.telegraphs.push({
+      id: this.nextId++,
+      x: clamp(targetX, 46, STAGE_W - 46),
+      width,
+      color,
+      phase: 'warn', // warn -> fire
+      timer: 0.85,
+      maxWarn: 0.85,
+      fireDuration: 0.36,
+      hitApplied: false,
+      grazed: false
+    });
+  }
+
+  updateTelegraphs(dt) {
+    const s = this.state;
+    if (!s.telegraphs.length) return;
+    for (const t of s.telegraphs) {
+      t.timer -= dt;
+      if (t.phase === 'warn' && t.timer <= 0) {
+        t.phase = 'fire';
+        t.timer = t.fireDuration;
+        s.shakeTimer = Math.max(s.shakeTimer, 0.18);
+        s.shakePower = Math.max(s.shakePower, 5);
+      }
+      if (t.phase === 'fire') {
+        const dist = Math.abs(s.playerX - t.x);
+        const hitHalf = t.width * 0.44 + 14;
+        if (!t.hitApplied && dist < hitHalf) {
+          t.hitApplied = true;
+          if (s.uoTimer > 0 || s.feverTimer > 0) {
+            s.score += Math.round(200 * s.regimeBonus.scoreMult);
+            this.addPopup(t.x, s.playerY - 24, '피버 빔 상쇄 +200!', '#ffd83b', 15);
+          } else if (s.invulnTimer <= 0) {
+            this.takeHazardHit({ type: 'rival_wave' });
+          }
+        } else if (!t.hitApplied && !t.grazed && dist >= hitHalf && dist < hitHalf + 42) {
+          t.grazed = true;
+          this.triggerGraze((t.x + s.playerX) * 0.5, s.playerY - 12, true);
+        }
+      }
+    }
+    s.telegraphs = s.telegraphs.filter(t => t.timer > 0);
+  }
+
+  triggerGraze(gx, gy, isBeam = false) {
+    const s = this.state;
+    s.grazeCount++;
+    s.grazeFlash = 0.28;
+    const heatMult = 1 + (s.heatTier || 0) * 0.12;
+    const pts = Math.round((isBeam ? 240 : 150) * heatMult * s.regimeBonus.scoreMult);
+    s.score += pts;
+    if (s.feverTimer <= 0 && s.uoTimer <= 0) {
+      s.fever = clamp(s.fever + (isBeam ? 9 : 6), 0, 100);
+    }
+    if (s.bossActive && s.rivalTeamId) {
+      s.audienceShare = clamp(s.audienceShare + 2, 0, 100);
+    }
+    this.addPopup(gx, gy - 14, isBeam ? `⚡ JUST DODGE! +${pts}` : `⚡ GRAZE! +${pts}`, '#38bdf8', 14);
+    this.emit({ type: 'graze', x: gx, y: gy, points: pts, isBeam });
+  }
+
   fireRes() {
     const s = this.state;
     const isBurst = s.uoTimer > 0 || s.feverTimer > 0;
-    const mainColor = s.uoTimer > 0 ? '#ff8c1a' : s.kingbladeLv >= 4 ? '#ffeb55' : '#ffd83b';
-    const power = (s.uoTimer > 0 || s.feverTimer > 0 ? 1.5 : 1) * (s.kingbladeLv >= 4 ? 1.25 : 1) * s.regimeBonus.powerMult;
+    const frontMult = s.frontRowHot ? 1.25 : 1;
+    const heatMult = 1 + (s.heatTier || 0) * 0.08;
+    const mainColor = s.uoTimer > 0 ? '#ff8c1a' : s.frontRowHot ? '#4de1d6' : s.kingbladeLv >= 4 ? '#ffeb55' : '#ffd83b';
+    const power = (s.uoTimer > 0 || s.feverTimer > 0 ? 1.5 : 1) * (s.kingbladeLv >= 4 ? 1.25 : 1) * frontMult * heatMult * s.regimeBonus.powerMult;
     const spawnBullet = (x, y, vx, vy, color, idolId, opts = {}) => {
       s.bullets.push({
-        id: this.nextId++, x, y, vx, vy, color, idolId,
+        id: this.nextId++, x, y, prevX: x, prevY: y, vx, vy, color, idolId,
         affinity: IDOLS[idolId]?.affinity || 'sun',
         power: opts.power || power,
         radius: opts.big ? 11 : 8,
         pierce: opts.pierce || 0,
         hitIds: opts.pierce ? new Set() : null,
         crit: Boolean(opts.crit),
+        frontHot: s.frontRowHot,
         alive: true
       });
     };
@@ -1286,6 +1420,8 @@ export class LiveRushEngine {
     const s = this.state;
     for (const b of s.bullets) {
       if (!b.alive) continue;
+      b.prevX = b.x;
+      b.prevY = b.y;
       b.x += b.vx * dt;
       b.y += b.vy * dt;
       if (b.y < 88 || b.x < -30 || b.x > STAGE_W + 30) {
@@ -1406,7 +1542,8 @@ export class LiveRushEngine {
     if (s.combo > s.maxCombo) s.maxCombo = s.combo;
 
     const totalCount = s.squad.length + (s.tourGuestId && !s.squad.includes(s.tourGuestId) ? 1 : 0);
-    let mult = (1 + Math.min(1.5, s.combo * 0.04)) * s.regimeBonus.scoreMult;
+    const heatScoreMult = 1 + (s.heatTier || 0) * 0.12;
+    let mult = (1 + Math.min(1.5, s.combo * 0.04)) * heatScoreMult * s.regimeBonus.scoreMult;
     if (s.uoTimer > 0) mult *= 2;
     else if (s.feverTimer > 0) mult *= totalCount >= 4 ? 3 : 2;
     if (s.mixTimer > 0) mult *= 1.25;
@@ -1430,6 +1567,7 @@ export class LiveRushEngine {
     }
 
     const feverMult = (s.fortune?.weekdayTheme?.bonusKey === 'fever' ? 1.25 : 1)
+      * (s.frontRowHot ? 1.25 : 1)
       * (this.hasMember('coco') ? 1.3 : 1)
       * (this.hasMember('scarlet') ? 1.25 : 1)
       * s.regimeBonus.feverGainMult;
@@ -1454,8 +1592,10 @@ export class LiveRushEngine {
       s.nekaWins++;
       s.nekaStatus = 'won';
       s.nekaCurrentLane = null;
+      s.hitstopTimer = 0.038;
       this.spawnItem('cheki', clamp(o.x - 22, 42, STAGE_W - 42), o.y);
       this.spawnItem('cheki', clamp(o.x + 22, 42, STAGE_W - 42), o.y - 12);
+      this.triggerCutIn('chusi', '👑 네카의 마음 획득!!', '점유율 +18% · 황금 체키 ×2 드롭!', '#ffdf4d', 1.35);
       if (s.bannerTimer <= 0.2) {
         this.showBanner('👑 네카의 마음 획득!!', s.bossActive && s.rivalTeamId ? '객석 점유율 +18% 대역전 · 황금 체키 ×2!' : '전설의 VIP 네카 입덕 · 황금 체키 ×2!', '#ffdf4d', 2.0);
       }
@@ -1678,6 +1818,13 @@ export class LiveRushEngine {
         } else if (s.invulnTimer <= 0) {
           h.destroyed = true;
           this.takeHazardHit(h);
+        }
+      } else if (!h.grazed && s.uoTimer <= 0 && s.feverTimer <= 0 && s.invulnTimer <= 0) {
+        const grazeX = Math.abs(h.x - s.playerX) < h.width * 0.56 + 44;
+        const grazeY = Math.abs(h.y - s.playerY) < h.height * 0.55 + 42;
+        if (grazeX && grazeY) {
+          h.grazed = true;
+          this.triggerGraze((h.x + s.playerX) * 0.5, (h.y + s.playerY) * 0.5, false);
         }
       }
     }

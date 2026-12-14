@@ -107,3 +107,55 @@ test('2D up/down/left/right movement clamps safely to lower combat arena and fir
   assert.equal(engine.state.targetY, PLAYER_MAX_Y, 'downward move clamps cleanly above bottom dock');
   assert.ok(engine.state.playerY <= PLAYER_MAX_Y + 1);
 });
+
+test('AAA arcade combat: Graze near-miss, Front-Row sweet spot, Heat Tiers, Telegraphed Beams, and Anime Cut-In', () => {
+  const events = [];
+  const engine = new LiveRushEngine(e => events.push(e));
+  engine.startStory(5, ['chusi', 'coco'], undefined, { rivalRosters: { neon_blade: ['reina', 'karin'] } });
+  engine.state.invulnTimer = 0;
+
+  // 1. Front-Row Sweet Spot activates when player advances forward (playerY <= 445)
+  engine.state.playerY = 410;
+  engine.state.targetY = 410;
+  engine.step(0.02);
+  assert.equal(engine.state.frontRowHot, true);
+  engine.state.bullets = [];
+  engine.fireRes();
+  assert.equal(engine.state.bullets[0].frontHot, true);
+
+  // 2. Live Heat Tiers scale with combo (10 -> 1, 22 -> 2, 45 -> 3)
+  engine.state.combo = 12;
+  assert.equal(engine.getLiveHeatTier(), 1);
+  engine.state.combo = 28;
+  assert.equal(engine.getLiveHeatTier(), 2);
+  engine.state.combo = 50;
+  assert.equal(engine.getLiveHeatTier(), 3);
+
+  // 3. Graze near-miss rewards Fever & Score without hurting player
+  const scoreBefore = engine.state.score;
+  const feverBefore = engine.state.fever;
+  engine.state.hazards.push({
+    id: 777, type: 'rival_wave',
+    x: engine.state.playerX + 58, y: engine.state.playerY,
+    vx: 0, width: 56, height: 22, speed: 0, destroyed: false, pulse: 0
+  });
+  engine.updateHazards(0.016, 1);
+  assert.equal(engine.state.grazeCount, 1);
+  assert.equal(engine.state.hp, 3, 'graze must not deal HP damage');
+  assert.ok(engine.state.score > scoreBefore);
+  assert.ok(engine.state.fever > feverBefore);
+  assert.ok(events.some(e => e.type === 'graze'));
+
+  // 4. Telegraphed Boss Spotlight Beam transitions warn -> fire and grants JUST DODGE graze when dodged closely
+  engine.spawnBossTelegraphBeam(engine.state.playerX + 55, '#ff2e88', 56);
+  assert.equal(engine.state.telegraphs[0].phase, 'warn');
+  engine.updateTelegraphs(0.9);
+  assert.equal(engine.state.telegraphs[0].phase, 'fire');
+  assert.equal(engine.state.grazeCount, 2, 'closely dodging a firing boss beam triggers JUST DODGE graze');
+
+  // 5. UO Burst triggers Anime Cut-In banner & micro hitstop
+  engine.triggerBurst(true);
+  assert.ok(engine.state.cutIn && engine.state.cutIn.timer > 1.0);
+  assert.ok(engine.state.hitstopTimer > 0);
+  assert.ok(events.some(e => e.type === 'cutin'));
+});
