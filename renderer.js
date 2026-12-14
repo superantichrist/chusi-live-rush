@@ -71,22 +71,23 @@ export class StageRenderer {
 
   onEvent(event, state) {
     if (!event) return;
+    const py = state.playerY ?? PLAYER_Y;
     if (event.type === 'otaku_satisfied') {
       this.spawnBurst(event.x, event.y, event.perfect ? '#4de1d6' : '#ffd83b', event.perfect ? 16 : 10, 'heart');
     } else if (event.type === 'item') {
-      this.spawnBurst(state.playerX, PLAYER_Y - 12, event.item?.color || '#ffd83b', 12, 'spark');
+      this.spawnBurst(state.playerX, py - 12, event.item?.color || '#ffd83b', 12, 'spark');
     } else if (event.type === 'uo_burst') {
-      this.spawnBurst(state.playerX, PLAYER_Y, '#ff7b00', 28, 'spark');
+      this.spawnBurst(state.playerX, py, '#ff7b00', 28, 'spark');
     } else if (event.type === 'fever') {
-      this.spawnBurst(state.playerX, PLAYER_Y, '#ff6ba9', 26, 'heart');
+      this.spawnBurst(state.playerX, py, '#ff6ba9', 26, 'heart');
     } else if (event.type === 'idol_join') {
       const idol = IDOLS[event.idolId];
-      this.spawnBurst(state.playerX, PLAYER_Y - 10, idol?.color || '#fff', 22, 'heart');
+      this.spawnBurst(state.playerX, py - 10, idol?.color || '#fff', 22, 'heart');
     } else if (event.type === 'hurt') {
-      this.spawnBurst(state.playerX, PLAYER_Y, '#ff526b', 16, 'spark');
+      this.spawnBurst(state.playerX, py, '#ff526b', 16, 'spark');
     } else if (event.type === 'chusi_revive') {
-      this.spawnBurst(state.playerX, PLAYER_Y - 6, '#ffd83b', 30, 'heart');
-      this.spawnBurst(state.playerX, PLAYER_Y - 6, '#ff6b00', 26, 'spark');
+      this.spawnBurst(state.playerX, py - 6, '#ffd83b', 30, 'heart');
+      this.spawnBurst(state.playerX, py - 6, '#ff6b00', 26, 'spark');
     } else if (event.type === 'neka_spot') {
       this.spawnBurst(event.x || STAGE_W / 2, 180, '#ffdf4d', 18, 'spark');
     } else if (event.type === 'neka_won') {
@@ -160,13 +161,14 @@ export class StageRenderer {
     for (const b of s.bullets) this.drawBullet(ctx, b);
 
     // Rabi color-sync, Coco orange spark & Miyu heal wave visuals
+    const py = s.playerY ?? PLAYER_Y;
     if (s.rabiWaveFlash > 0) {
       const prog = 1 - s.rabiWaveFlash / 0.7;
       ctx.save();
       ctx.strokeStyle = `rgba(182, 133, 255, ${(1 - prog) * 0.8})`;
       ctx.lineWidth = 6;
       ctx.beginPath();
-      ctx.arc(s.playerX, PLAYER_Y, 40 + prog * 360, 0, Math.PI * 2);
+      ctx.arc(s.playerX, py, 40 + prog * 360, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
     }
@@ -176,7 +178,7 @@ export class StageRenderer {
       ctx.strokeStyle = `rgba(255, 138, 43, ${(1 - prog) * 0.9})`;
       ctx.lineWidth = 8;
       ctx.beginPath();
-      ctx.arc(s.playerX, PLAYER_Y, 30 + prog * 340, 0, Math.PI * 2);
+      ctx.arc(s.playerX, py, 30 + prog * 340, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
     }
@@ -186,7 +188,7 @@ export class StageRenderer {
       ctx.strokeStyle = `rgba(217, 228, 255, ${(1 - prog) * 0.85})`;
       ctx.lineWidth = 5;
       ctx.beginPath();
-      ctx.arc(s.playerX, PLAYER_Y, 34 + prog * 180, 0, Math.PI * 2);
+      ctx.arc(s.playerX, py, 34 + prog * 180, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
     }
@@ -196,7 +198,7 @@ export class StageRenderer {
       ctx.strokeStyle = `rgba(157, 78, 221, ${(1 - prog) * 0.9})`;
       ctx.lineWidth = 9;
       ctx.beginPath();
-      ctx.arc(s.playerX, PLAYER_Y, 30 + prog * 400, 0, Math.PI * 2);
+      ctx.arc(s.playerX, py, 30 + prog * 400, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
     }
@@ -207,12 +209,12 @@ export class StageRenderer {
       ctx.strokeStyle = `rgba(255, 216, 59, ${(1 - prog) * 0.95})`;
       ctx.lineWidth = 11 * (1 - prog * 0.5);
       ctx.beginPath();
-      ctx.arc(s.playerX, PLAYER_Y, 28 + prog * 460, 0, Math.PI * 2);
+      ctx.arc(s.playerX, py, 28 + prog * 460, 0, Math.PI * 2);
       ctx.stroke();
       ctx.strokeStyle = `rgba(255, 92, 43, ${(1 - prog) * 0.85})`;
       ctx.lineWidth = 6;
       ctx.beginPath();
-      ctx.arc(s.playerX, PLAYER_Y, 18 + prog * 340, 0, Math.PI * 2);
+      ctx.arc(s.playerX, py, 18 + prog * 340, 0, Math.PI * 2);
       ctx.stroke();
       // Warm golden screen flash border
       ctx.strokeStyle = `rgba(255, 190, 46, ${(1 - prog) * 0.75})`;
@@ -1038,6 +1040,7 @@ export class StageRenderer {
     }
 
     // Directional guide pill near player when Chusi isn't aligned with Neka's lane!
+    const py = s.playerY ?? PLAYER_Y;
     const dx = neka.x - s.playerX;
     if (Math.abs(dx) > 46) {
       const dir = dx < 0 ? '◀' : '▶';
@@ -1047,7 +1050,7 @@ export class StageRenderer {
       ctx.font = '900 11.5px "Pretendard", sans-serif';
       const w = ctx.measureText(label).width + 20;
       const gx = Math.max(12, Math.min(STAGE_W - w - 12, (s.playerX + neka.x) * 0.5 - w / 2));
-      const gy = PLAYER_Y - 76;
+      const gy = Math.max(260, py - 76);
       drawRoundedRect(ctx, gx, gy, w, 24, 12);
       ctx.fillStyle = isDanger ? 'rgba(92, 10, 48, 0.94)' : 'rgba(24, 15, 46, 0.92)';
       ctx.fill();
@@ -1074,16 +1077,17 @@ export class StageRenderer {
     const positions = engine.getFormationPositions();
 
     // Chusi Competitive Spirit golden flame aura during boss fights after revival!
+    const py = s.playerY ?? PLAYER_Y;
     if (s.bossActive && s.gritRevives > 0) {
       ctx.save();
       const pulse = 0.55 + 0.35 * Math.sin(this.time * 10);
-      const rg = ctx.createRadialGradient(s.playerX, PLAYER_Y + 4, 8, s.playerX, PLAYER_Y + 4, 54);
+      const rg = ctx.createRadialGradient(s.playerX, py + 4, 8, s.playerX, py + 4, 54);
       rg.addColorStop(0, `rgba(255, 216, 59, ${0.42 * pulse})`);
       rg.addColorStop(0.6, `rgba(255, 115, 36, ${0.26 * pulse})`);
       rg.addColorStop(1, 'rgba(255, 115, 36, 0)');
       ctx.fillStyle = rg;
       ctx.beginPath();
-      ctx.arc(s.playerX, PLAYER_Y + 4, 54, 0, Math.PI * 2);
+      ctx.arc(s.playerX, py + 4, 54, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
@@ -1095,7 +1099,7 @@ export class StageRenderer {
       ctx.lineWidth = 2.5;
       ctx.setLineDash([8, 8]);
       ctx.beginPath();
-      ctx.arc(s.playerX, PLAYER_Y, 64 + Math.sin(this.time * 8) * 5, 0, Math.PI * 2);
+      ctx.arc(s.playerX, py, 64 + Math.sin(this.time * 8) * 5, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
     }
@@ -1156,7 +1160,7 @@ export class StageRenderer {
       ctx.fillStyle = 'rgba(77, 225, 214, 0.12)';
       ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.arc(s.playerX, PLAYER_Y + 2, 46 + Math.sin(this.time * 6) * 2, 0, Math.PI * 2);
+      ctx.arc(s.playerX, py + 2, 46 + Math.sin(this.time * 6) * 2, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
       ctx.restore();

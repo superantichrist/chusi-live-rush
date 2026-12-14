@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { LiveRushEngine, STAGE_W, PLAYER_Y } from '../engine.js';
+import { LiveRushEngine, STAGE_W, PLAYER_Y, PLAYER_MIN_Y, PLAYER_MAX_Y } from '../engine.js';
 import { makeTourRun } from '../journey.js';
 
 test('no-jump horizontal steering and auto-firing res bullets work smoothly', () => {
@@ -82,4 +82,28 @@ test('endless tour snapshot & resume preserves wave and score', () => {
   assert.equal(resumed.state.waveIndex, 2);
   assert.equal(resumed.state.score, 4500);
   assert.equal(resumed.state.kingbladeLv, 3);
+});
+
+test('2D up/down/left/right movement clamps safely to lower combat arena and fires bullets from dynamic playerY', () => {
+  const engine = new LiveRushEngine();
+  engine.startStory(0, ['chusi', 'luna']);
+
+  // Relative 2D drag upward + right
+  engine.nudgePos(90, -400);
+  assert.equal(engine.state.targetY, PLAYER_MIN_Y, 'upward drag clamps cleanly below boss zone');
+  for (let i = 0; i < 30; i++) engine.step(0.03);
+  assert.ok(engine.state.playerY < PLAYER_Y - 180, 'player advances forward smoothly');
+  assert.ok(engine.state.playerY >= PLAYER_MIN_Y - 1);
+
+  // Bullets fire from the new forward playerY
+  engine.state.bullets = [];
+  engine.fireRes();
+  assert.ok(engine.state.bullets[0].y < PLAYER_Y - 180);
+
+  // Downward key movement clamps above bottom dock
+  engine.setKeyMove('down', true);
+  for (let i = 0; i < 40; i++) engine.step(0.04);
+  engine.setKeyMove('down', false);
+  assert.equal(engine.state.targetY, PLAYER_MAX_Y, 'downward move clamps cleanly above bottom dock');
+  assert.ok(engine.state.playerY <= PLAYER_MAX_Y + 1);
 });

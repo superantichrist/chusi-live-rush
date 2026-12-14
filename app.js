@@ -14,7 +14,7 @@ import {
   CHAPTERS
 } from './data.js';
 import { dailyFortune, localDateKey, makeTourRun } from './journey.js';
-import { LiveRushEngine, STAGE_W, NEKA_LANES } from './engine.js';
+import { LiveRushEngine, STAGE_W, STAGE_H, NEKA_LANES } from './engine.js';
 import { StageRenderer } from './renderer.js';
 import { StoryPlayer } from './story.js';
 import {
@@ -89,7 +89,8 @@ const relay = new LiveRelay({
 
 let screen = 'home';
 let dragging = false;
-let dragStartY = 0;
+let lastPointerX = 0;
+let lastPointerY = 0;
 let toastTimer = null;
 let lastFrame = performance.now();
 let albumTab = 'idols';
@@ -1614,29 +1615,35 @@ function openSettingsModal() {
   });
 }
 
-// Input binding
+// Input binding (Smooth 2D Relative Drag so finger never blocks Chusi + WASD/Arrow keys!)
 const canvas = $('stage-canvas');
 function pointerToStageX(clientX) {
   const rect = canvas.getBoundingClientRect();
   return ((clientX - rect.left) / Math.max(1, rect.width)) * STAGE_W;
+}
+function pointerToStageY(clientY) {
+  const rect = canvas.getBoundingClientRect();
+  return ((clientY - rect.top) / Math.max(1, rect.height)) * STAGE_H;
 }
 
 canvas.addEventListener('pointerdown', e => {
   if (screen !== 'play') return;
   activateAudio(true);
   dragging = true;
-  dragStartY = e.clientY;
+  lastPointerX = pointerToStageX(e.clientX);
+  lastPointerY = pointerToStageY(e.clientY);
   canvas.setPointerCapture(e.pointerId);
-  engine.setTargetX(pointerToStageX(e.clientX));
 });
 
 canvas.addEventListener('pointermove', e => {
   if (!dragging || screen !== 'play') return;
-  engine.setTargetX(pointerToStageX(e.clientX));
-  if (dragStartY - e.clientY > 65 && engine.isBurstReady()) {
-    dragStartY = e.clientY;
-    engine.triggerBurst(false);
-  }
+  const px = pointerToStageX(e.clientX);
+  const py = pointerToStageY(e.clientY);
+  const dx = px - lastPointerX;
+  const dy = py - lastPointerY;
+  lastPointerX = px;
+  lastPointerY = py;
+  engine.nudgePos(dx * 1.12, dy * 1.12);
 });
 
 canvas.addEventListener('pointerup', () => { dragging = false; });
@@ -1654,12 +1661,16 @@ window.addEventListener('keydown', e => {
   if (screen !== 'play') return;
   if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') engine.setKeyMove('left', true);
   if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') engine.setKeyMove('right', true);
-  if (e.key === ' ' || e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') { e.preventDefault(); engine.triggerBurst(false); }
+  if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') { e.preventDefault(); engine.setKeyMove('up', true); }
+  if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') { e.preventDefault(); engine.setKeyMove('down', true); }
+  if (e.key === ' ') { e.preventDefault(); engine.triggerBurst(false); }
 });
 
 window.addEventListener('keyup', e => {
   if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') engine.setKeyMove('left', false);
   if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') engine.setKeyMove('right', false);
+  if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') engine.setKeyMove('up', false);
+  if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') engine.setKeyMove('down', false);
 });
 
 // UI Button Events

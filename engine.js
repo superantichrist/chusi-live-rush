@@ -18,6 +18,8 @@ import { getTourWave, dailyFortune } from './journey.js';
 export const STAGE_W = 420;
 export const STAGE_H = 760;
 export const PLAYER_Y = 612;
+export const PLAYER_MIN_Y = 345;
+export const PLAYER_MAX_Y = 635;
 const BASE_DD_COLORS = ['#ffd83b', '#4de1d6', '#ff6ba9', '#b685ff', '#4f8dff', '#ff8a2b', '#8be84b', '#ff4769', '#00d4ff', '#9d4edd'];
 
 const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
@@ -97,6 +99,9 @@ export class LiveRushEngine {
       playerX: STAGE_W / 2,
       targetX: STAGE_W / 2,
       playerVx: 0,
+      playerY: PLAYER_Y,
+      targetY: PLAYER_Y,
+      playerVy: 0,
       hp: 3,
       maxHp: 3,
       shield: 0,
@@ -201,7 +206,9 @@ export class LiveRushEngine {
       shakeTimer: 0,
       shakePower: 0,
       moveLeft: false,
-      moveRight: false
+      moveRight: false,
+      moveUp: false,
+      moveDown: false
     };
   }
 
@@ -284,7 +291,7 @@ export class LiveRushEngine {
       ? `아직 안 끝났어! 객석 점유율 ${Math.round(s.audienceShare)}% 반격 · 무적 돌진!`
       : `포기 못 해! 컨디션 ♥${s.hp}/${s.maxHp} 회복 · 무적 반격!`;
     this.showBanner(title, sub, '#ff9e2c', 2.9);
-    this.addPopup(s.playerX, PLAYER_Y - 58, `🔥 승부욕 부활! ♥+${s.hp}`, '#ffd83b', 19);
+    this.addPopup(s.playerX, s.playerY - 58, `🔥 승부욕 부활! ♥+${s.hp}`, '#ffd83b', 19);
     this.reportOtakuMood('oshi', 'revive', '츄시가 끝까지 안 포기해!! 눈물 나!! 🔥', { fromStage: 'wavering', priority: 3 });
 
     this.emit({
@@ -472,6 +479,8 @@ export class LiveRushEngine {
     this.state.mode = 'pause';
     this.state.moveLeft = false;
     this.state.moveRight = false;
+    this.state.moveUp = false;
+    this.state.moveDown = false;
     return true;
   }
 
@@ -482,10 +491,21 @@ export class LiveRushEngine {
   }
 
   setTargetX(x) { this.state.targetX = clamp(x, 38, STAGE_W - 38); }
+  setTargetY(y) { this.state.targetY = clamp(y, PLAYER_MIN_Y, PLAYER_MAX_Y); }
+  setTargetPos(x, y) {
+    this.setTargetX(x);
+    this.setTargetY(y);
+  }
   nudgeX(delta) { this.state.targetX = clamp(this.state.targetX + delta, 38, STAGE_W - 38); }
+  nudgePos(dx, dy) {
+    this.state.targetX = clamp(this.state.targetX + dx, 38, STAGE_W - 38);
+    this.state.targetY = clamp(this.state.targetY + dy, PLAYER_MIN_Y, PLAYER_MAX_Y);
+  }
   setKeyMove(dir, active) {
     if (dir === 'left') this.state.moveLeft = Boolean(active);
     if (dir === 'right') this.state.moveRight = Boolean(active);
+    if (dir === 'up') this.state.moveUp = Boolean(active);
+    if (dir === 'down') this.state.moveDown = Boolean(active);
   }
 
   showBanner(text, sub = '', color = '#ffd83b', duration = 2.0) {
@@ -511,7 +531,7 @@ export class LiveRushEngine {
     if (s.tourGuestId && !active.includes(s.tourGuestId)) active.push(s.tourGuestId);
     const n = active.length;
     const cx = s.playerX;
-    const cy = PLAYER_Y;
+    const cy = s.playerY;
     if (n === 1) return [{ id: active[0], x: cx, y: cy, lead: true }];
     if (n === 2) {
       return [
@@ -556,7 +576,7 @@ export class LiveRushEngine {
     if (s.bossActive && s.rivalTeamId) {
       s.audienceShare = clamp(s.audienceShare + 4, 0, 100);
     }
-    this.addPopup(s.playerX, PLAYER_Y - 62, `📣 ${fromName} 응원! 피버 +12%`, '#4de1d6', 16);
+    this.addPopup(s.playerX, s.playerY - 62, `📣 ${fromName} 응원! 피버 +12%`, '#4de1d6', 16);
     this.emit({ type: 'peer_cheer', fromName, text });
     return true;
   }
@@ -677,7 +697,7 @@ export class LiveRushEngine {
       if (s.lunaShieldTimer >= 14) {
         s.lunaShieldTimer = 0;
         s.shield = 1;
-        this.addPopup(s.playerX, PLAYER_Y - 46, '실드 자동 생성 ON!', '#4de1d6', 15);
+        this.addPopup(s.playerX, s.playerY - 46, '실드 자동 생성 ON!', '#4de1d6', 15);
         this.emit({ type: 'shield' });
       }
     }
@@ -695,7 +715,7 @@ export class LiveRushEngine {
             affected++;
           }
         }
-        if (affected > 0) this.addPopup(s.playerX, PLAYER_Y - 56, '라비 컬러 싱크로!!', '#b685ff', 15);
+        if (affected > 0) this.addPopup(s.playerX, s.playerY - 56, '라비 컬러 싱크로!!', '#b685ff', 15);
       }
     }
 
@@ -714,7 +734,7 @@ export class LiveRushEngine {
           }
         }
         if (zapped > 0) {
-          this.addPopup(s.playerX, PLAYER_Y - 52, '코코 UO 스파크!! 🔥', '#ff8a2b', 16);
+          this.addPopup(s.playerX, s.playerY - 52, '코코 UO 스파크!! 🔥', '#ff8a2b', 16);
           this.emit({ type: 'mix_call' });
         }
       }
@@ -737,7 +757,7 @@ export class LiveRushEngine {
           }
         }
         if (hit > 0) {
-          this.addPopup(s.playerX, PLAYER_Y - 58, '세레나 이클립스 문 빔! 🌙', '#9d4edd', 16);
+          this.addPopup(s.playerX, s.playerY - 58, '세레나 이클립스 문 빔! 🌙', '#9d4edd', 16);
           this.emit({ type: 'fever', unit: true, count: s.squad.length });
         }
       }
@@ -750,11 +770,11 @@ export class LiveRushEngine {
         s.miyuHealFlash = 0.8;
         if (s.hp < s.maxHp) {
           s.hp++;
-          this.addPopup(s.playerX, PLAYER_Y - 52, '미유 앙코르 힐 ♥', '#d9e4ff', 16);
+          this.addPopup(s.playerX, s.playerY - 52, '미유 앙코르 힐 ♥', '#d9e4ff', 16);
         } else {
           const pts = Math.round(450 * s.regimeBonus.scoreMult);
           s.score += pts;
-          this.addPopup(s.playerX, PLAYER_Y - 52, `미유 축복 +${pts}! ✨`, '#d9e4ff', 15);
+          this.addPopup(s.playerX, s.playerY - 52, `미유 축복 +${pts}! ✨`, '#d9e4ff', 15);
         }
         this.emit({ type: 'shield' });
       }
@@ -767,18 +787,27 @@ export class LiveRushEngine {
       if (!s.squad.includes(idol.id) && s.squad.length < 4) s.squad.push(idol.id);
       if (idol.id === 'luna') s.shield = Math.max(1, s.shield);
       this.showBanner(`${idol.name} 무대 합류!!`, `${idol.skillName} 발동!`, idol.color, 2.4);
-      this.addPopup(s.playerX, PLAYER_Y - 64, `${idol.name} JOIN!`, idol.color, 18);
+      this.addPopup(s.playerX, s.playerY - 64, `${idol.name} JOIN!`, idol.color, 18);
       this.emit({ type: 'idol_join', idolId: idol.id });
     }
 
-    // Horizontal movement
+    // Smooth 2D movement (left/right/up/down within lower combat arena)
     const keySpeed = 430;
-    if (s.moveLeft) s.targetX = clamp(s.targetX - keySpeed * clampedDt, 38, STAGE_W - 38);
-    if (s.moveRight) s.targetX = clamp(s.targetX + keySpeed * clampedDt, 38, STAGE_W - 38);
+    let kx = (s.moveRight ? 1 : 0) - (s.moveLeft ? 1 : 0);
+    let ky = (s.moveDown ? 1 : 0) - (s.moveUp ? 1 : 0);
+    if (kx !== 0 && ky !== 0) {
+      kx *= 0.7071;
+      ky *= 0.7071;
+    }
+    if (kx !== 0) s.targetX = clamp(s.targetX + kx * keySpeed * clampedDt, 38, STAGE_W - 38);
+    if (ky !== 0) s.targetY = clamp(s.targetY + ky * keySpeed * clampedDt, PLAYER_MIN_Y, PLAYER_MAX_Y);
     const prevX = s.playerX;
+    const prevY = s.playerY;
     const follow = 1 - Math.exp(-20 * clampedDt);
     s.playerX += (s.targetX - s.playerX) * follow;
+    s.playerY += (s.targetY - s.playerY) * follow;
     s.playerVx = (s.playerX - prevX) / Math.max(0.001, clampedDt);
+    s.playerVy = (s.playerY - prevY) / Math.max(0.001, clampedDt);
 
     const comboBoost = Math.min(0.42, s.combo * 0.012);
     const burstBoost = s.uoTimer > 0 ? 0.62 : s.feverTimer > 0 ? 0.38 : 0;
@@ -989,7 +1018,7 @@ export class LiveRushEngine {
       });
     };
 
-    const y = PLAYER_Y - 30;
+    const y = s.playerY - 30;
     if (s.kingbladeLv === 1) {
       spawnBullet(s.playerX, y, 0, -680, mainColor, 'chusi', { big: isBurst });
     } else if (s.kingbladeLv === 2) {
@@ -1545,7 +1574,7 @@ export class LiveRushEngine {
       }
 
       const closeR = o.radius + 30;
-      if (dist2(o.x, o.y, s.playerX, PLAYER_Y) <= closeR * closeR) {
+      if (dist2(o.x, o.y, s.playerX, s.playerY) <= closeR * closeR) {
         if (s.uoTimer > 0 || o.type === 'oshi' || o.type === 'newbie') {
           o.hp = 0;
           this.satisfyOtaku(o, s.uoTimer > 0);
@@ -1567,16 +1596,16 @@ export class LiveRushEngine {
       if (!item.alive) continue;
       item.bob += dt * 5;
       item.y += item.vy * Math.min(1.45, speedMult) * dt;
-      const d2 = dist2(item.x, item.y, s.playerX, PLAYER_Y);
+      const d2 = dist2(item.x, item.y, s.playerX, s.playerY);
       if (d2 < magnetRange * magnetRange) {
         const dx = s.playerX - item.x;
-        const dy = PLAYER_Y - item.y;
+        const dy = s.playerY - item.y;
         const d = Math.max(1, Math.hypot(dx, dy));
         const pull = s.magnetTimer > 0 ? 520 : 310;
         item.x += (dx / d) * pull * dt;
         item.y += (dy / d) * pull * dt;
       }
-      if (dist2(item.x, item.y, s.playerX, PLAYER_Y) <= (item.radius + 32) ** 2) {
+      if (dist2(item.x, item.y, s.playerX, s.playerY) <= (item.radius + 32) ** 2) {
         item.alive = false;
         this.collectItem(item);
       } else if (item.y > STAGE_H + 50) {
@@ -1637,7 +1666,7 @@ export class LiveRushEngine {
       if (h.x < h.width / 2 + 12 || h.x > STAGE_W - h.width / 2 - 12) h.vx *= -1;
 
       const hitX = Math.abs(h.x - s.playerX) < h.width * 0.44 + 18;
-      const hitY = Math.abs(h.y - PLAYER_Y) < h.height * 0.46 + 18;
+      const hitY = Math.abs(h.y - s.playerY) < h.height * 0.46 + 18;
       if (hitX && hitY) {
         if (s.uoTimer > 0 || s.feverTimer > 0) {
           h.destroyed = true;
@@ -1662,7 +1691,7 @@ export class LiveRushEngine {
       s.invulnTimer = 1.0;
       s.shakeTimer = 0.14;
       s.shakePower = 4;
-      this.addPopup(s.playerX, PLAYER_Y - 36, '실드 완벽 방어!', '#4de1d6', 16);
+      this.addPopup(s.playerX, s.playerY - 36, '실드 완벽 방어!', '#4de1d6', 16);
       this.emit({ type: 'shield_block', hazardType: h.type });
       return;
     }
@@ -1677,7 +1706,7 @@ export class LiveRushEngine {
     }
     const def = HAZARD_TYPES[h.type] || HAZARD_TYPES.cable;
     const msg = this.hasMember('berry') ? `${def.name}! (베리 콤보 보호)` : `${def.name}!`;
-    this.addPopup(s.playerX, PLAYER_Y - 36, msg, '#ff526b', 16);
+    this.addPopup(s.playerX, s.playerY - 36, msg, '#ff526b', 16);
     this.emit({ type: 'hurt', hp: s.hp, hazardType: h.type });
 
     if (s.hp <= 0) {
