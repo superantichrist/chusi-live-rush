@@ -51,6 +51,23 @@ import {
   negotiateAbsorbFans,
   applyBossDefeatDynamics
 } from './regime.js';
+import {
+  FACILITY_MAX_LV,
+  HOUSE_FACILITIES,
+  DISPATCH_MISSIONS,
+  NPC_SHOWCASE_HOUSES,
+  computeHouseAppeal,
+  computeHouseStartFever,
+  previewHouseHarvest,
+  harvestHouse,
+  upgradeFacility,
+  assignIdolToFacility,
+  startDispatch,
+  claimDispatch,
+  buildMyHouseSnapshot,
+  visitRemoteHouse,
+  receiveHouseVisit
+} from './house.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -86,10 +103,16 @@ const renderer = new StageRenderer($('stage-canvas'));
 const engine = new LiveRushEngine(onEngineEvent);
 const story = new StoryPlayer($('story-screen'));
 let relayModalOpen = false;
+let houseModalOpen = false;
+let houseTab = 'my';
+let visitingHouse = null;
+let houseRefreshTimer = null;
 const relay = new LiveRelay({
   onUpdate: onRelayUpdate,
   onLiveEvent: onRelayLiveEvent,
-  onCheer: onRelayCheer
+  onCheer: onRelayCheer,
+  onHouseSnapshot: onRelayHouseSnapshot,
+  onHouseVisit: onRelayHouseVisit
 });
 
 let screen = 'home';
@@ -249,6 +272,50 @@ function onRelayCheer(cheer) {
   }
 }
 
+function syncMyHouseToRelay() {
+  if (!save.house) return;
+  if (save.house.shareEnabled) {
+    relay.publishHouse(buildMyHouseSnapshot(save, relay.selfId, save.relay?.nickname));
+  } else {
+    relay.publishHouse(null);
+  }
+}
+
+function onRelayHouseSnapshot(snap) {
+  if (!snap?.sid || !save.house) return;
+  if (!save.house.discoveredHouses) save.house.discoveredHouses = {};
+  if (snap.hidden) {
+    delete save.house.discoveredHouses[snap.sid];
+  } else {
+    save.house.discoveredHouses[snap.sid] = snap;
+    const keys = Object.keys(save.house.discoveredHouses);
+    if (keys.length > 20) {
+      keys
+        .sort((a, b) => (save.house.discoveredHouses[a]?.updatedAt || 0) - (save.house.discoveredHouses[b]?.updatedAt || 0))
+        .slice(0, keys.length - 20)
+        .forEach(k => delete save.house.discoveredHouses[k]);
+    }
+  }
+  persist();
+  if (houseModalOpen && houseTab === 'visit' && !visitingHouse && !$('modal-backdrop').hidden) {
+    openHouseModal('visit');
+  }
+}
+
+function onRelayHouseVisit(visit) {
+  if (!save.house) return;
+  const res = receiveHouseVisit(save, visit);
+  if (save.settings.sound) audio?.cue('perfect');
+  addNews('💐 마이 하우스 방문 도착!', `${visit.fromName}님이 ${res.text}`);
+  persist();
+  updateHome();
+  syncMyHouseToRelay();
+  toast(`💐 ${visit.fromName}: ${res.text}`);
+  if (houseModalOpen && houseTab === 'my' && !$('modal-backdrop').hidden) {
+    openHouseModal('my');
+  }
+}
+
 function setScreen(next) {
   screen = next;
   $('game-shell').dataset.screen = next;
@@ -324,6 +391,25 @@ function updateHome() {
     const canRecruit = hasAffordableRecruit();
     dot.hidden = !canRecruit;
     dot.textContent = `🎫${save.scoutTickets}`;
+  }
+
+  const houseDot = $('nav-house-dot');
+  if (houseDot && save.house) {
+    const now = Date.now();
+    const readyDispatch = (save.house.dispatches || []).some(d => now >= d.endsAt);
+    const harvestPreview = previewHouseHarvest(save.house, now);
+    if (readyDispatch) {
+      houseDot.hidden = false;
+      houseDot.textContent = '복귀!';
+    } else if (harvestPreview.sp >= 5 || harvestPreview.shards >= 1) {
+      houseDot.hidden = false;
+      houseDot.textContent = '수확!';
+    } else if (!save.house.sharePrompted) {
+      houseDot.hidden = false;
+      houseDot.textContent = 'NEW';
+    } else {
+      houseDot.hidden = true;
+    }
   }
 
   const showcase = $('home-members');
@@ -1169,6 +1255,10 @@ function resumeGame() {
 // Modals
 function openModal(eyebrow, title, html) {
   if (screen === 'play') pauseGame();
+  relayModalOpen = false;
+  houseModalOpen = false;
+  clearInterval(houseRefreshTimer);
+  houseRefreshTimer = null;
   $('modal-eyebrow').textContent = eyebrow;
   $('modal-title').textContent = title;
   $('modal-body').innerHTML = html;
@@ -1178,6 +1268,10 @@ function openModal(eyebrow, title, html) {
 
 function closeModal() {
   relayModalOpen = false;
+  houseModalOpen = false;
+  visitingHouse = null;
+  clearInterval(houseRefreshTimer);
+  houseRefreshTimer = null;
   $('modal-backdrop').hidden = true;
 }
 
@@ -1286,7 +1380,8 @@ function openRelayModal() {
     save.relay.enabled = e.target.checked;
     persist();
     if (save.relay.enabled) {
-      relay.connect({ roomCode: save.relay.roomCode, nickname: save.relay.nickname, initialState: getLocalRelayState() });
+      relay.connect({ roomCode: save.relay.roomCode, nickname: save.relay.nickname, initialState: getLocalRelayState() }).then(() => syncMyHouseToRelay());
+      syncMyHouseToRelay();
       toast('📡 실시간 P2P 중계 연결 시작!');
     } else {
       relay.disconnect({ keepDisabled: true });
@@ -1341,6 +1436,512 @@ function openRelayModal() {
     if (save.settings.sound) audio?.cue('mix');
     toast(res.peerCount > 0 ? `📣 ${res.peerCount}명에게 앙코르 응원을 보냈어요!` : '📣 앙코르 콜 발사! (접속자가 오면 바로 전달돼요)');
   });
+}
+
+// ==================== MY LIVEHOUSE (v8.0) ====================
+function formatCountdownSec(sec) {
+  const s = Math.max(0, Math.ceil(sec));
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
+}
+
+function renderHouseDioramaHtml(houseObj, opts = {}) {
+  const { editable = false, ownerLabel = '' } = opts;
+  const fac = houseObj.facilities || { practice: 1 };
+  const featured = (houseObj.featuredIdols || ['chusi']).filter(id => IDOLS[id]).slice(0, 4);
+  const nekaHere = Boolean(houseObj.nekaHere || (fac.neka_lounge || 0) >= 1);
+  const cafeFever = HOUSE_FACILITIES.find(f => f.id === 'cafe')?.startFeverBonus?.[fac.cafe || 0] || 0;
+
+  const castHtml = [
+    ...featured.map(id => `
+      <div class="house-idol-slot">
+        <img class="house-idol-sprite" src="${IDOLS[id].sprite}" alt="${esc(IDOLS[id].name)}" draggable="false">
+        <span class="house-idol-tag">${esc(IDOLS[id].name)}</span>
+      </div>
+    `),
+    ...(nekaHere ? [`
+      <div class="house-idol-slot is-neka">
+        <img class="house-idol-sprite" src="./assets/otaku_neka.png" alt="VIP 네카" draggable="false">
+        <span class="house-idol-tag" style="color:#ffdf4d;border-color:rgba(255,223,77,0.7);">👑 네카</span>
+      </div>
+    `] : [])
+  ].join('');
+
+  const facPills = HOUSE_FACILITIES.map(f => {
+    const lv = fac[f.id] || 0;
+    return `<span class="house-fac-pill ${lv > 0 ? 'active' : ''}">${f.short} ${lv > 0 ? `Lv.${lv}` : '미건설'}</span>`;
+  }).join('');
+
+  return `
+    <section class="house-diorama">
+      <div class="house-diorama-top">
+        <div class="house-title-wrap">
+          <strong>🏠 ${esc(houseObj.houseName || '스튜디오 말랑 지하 2층')}</strong>
+          ${editable ? '<button class="house-rename-btn" id="house-rename-btn" type="button">✏️ 이름변경</button>' : ''}
+          ${ownerLabel ? `<small style="color:#d6c8ff;font-size:11px;font-weight:800;width:100%;">프로듀서: ${esc(ownerLabel)}</small>` : ''}
+        </div>
+        <div class="house-diorama-badges">
+          <span class="ticket-pill">✨ 매력 ${houseObj.appeal ?? 0}</span>
+          <span class="ticket-pill">💐 ${houseObj.wreaths ?? 0}</span>
+          ${cafeFever > 0 ? `<span class="ticket-pill" style="background:rgba(77,225,214,0.25);color:#4de1d6;">☕ 피버 +${cafeFever}%</span>` : ''}
+        </div>
+      </div>
+      <div class="house-stage-cast">${castHtml}</div>
+      <div class="house-facility-strip">${facPills}</div>
+    </section>
+  `;
+}
+
+function getMergedP2PHouses() {
+  const snap = relay.getSnapshot();
+  const onlineMap = new Map((snap.remoteHouses || []).map(h => [h.sid, h]));
+  const cached = save.house?.discoveredHouses || {};
+  const list = [];
+
+  for (const h of onlineMap.values()) {
+    list.push({ ...h, isOnline: true });
+  }
+  for (const [sid, h] of Object.entries(cached)) {
+    if (!onlineMap.has(sid) && h && h.sid && sid !== relay.selfId) {
+      list.push({ ...h, isOnline: false });
+    }
+  }
+  return list.sort((a, b) => Number(b.isOnline) - Number(a.isOnline) || (b.updatedAt || 0) - (a.updatedAt || 0));
+}
+
+function openHouseModal(tab = houseTab, visitTarget = null) {
+  houseModalOpen = true;
+  houseTab = tab;
+  visitingHouse = visitTarget;
+  clearInterval(houseRefreshTimer);
+  houseRefreshTimer = null;
+
+  const h = save.house;
+  const now = Date.now();
+  const appeal = computeHouseAppeal(h);
+  const startFever = computeHouseStartFever(h);
+  const activeMembers = IDOL_IDS.filter(id => save.memberStates[id]?.status === 'active');
+  const p2pHouses = getMergedP2PHouses();
+  const readyDispatches = (h.dispatches || []).filter(d => now >= d.endsAt).length;
+
+  const tabsHtml = `
+    <div class="tab-bar tab-bar-3" style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;">
+      <button class="tab-btn ${tab === 'my' ? 'active' : ''}" data-htab="my">🏠 내 하우스</button>
+      <button class="tab-btn ${tab === 'dispatch' ? 'active' : ''}" data-htab="dispatch">🚐 파견 (${(h.dispatches || []).length}/3${readyDispatches ? '!' : ''})</button>
+      <button class="tab-btn ${tab === 'visit' ? 'active' : ''}" data-htab="visit">🌐 방문 (${p2pHouses.length + NPC_SHOWCASE_HOUSES.length})</button>
+    </div>
+  `;
+
+  let bodyHtml = '';
+
+  if (tab === 'my') {
+    const preview = previewHouseHarvest(h, now);
+    const mySnap = buildMyHouseSnapshot(save, relay.selfId, save.relay?.nickname);
+    const consentHtml = !h.sharePrompted ? `
+      <section class="house-consent-card">
+        <strong>📡 내 라이브하우스를 P2P 목록에 공개할까요?</strong>
+        <p>기본으로 <b>공개 ON</b> 상태예요! 공개해 두면 초대 코드 없이도 다른 P2P 프로듀서 목록에 내 하우스가 표시되어 화환(⭐+25 SP)을 주고받을 수 있어요. (언제든 변경 가능)</p>
+        <div class="house-consent-actions">
+          <button class="btn-mini" id="house-consent-yes" type="button" style="width:100%;padding:9px;background:linear-gradient(135deg,#ffe875,#4de1d6);">✨ 네, 공개할게요</button>
+          <button class="btn-mini" id="house-consent-no" type="button" style="width:100%;padding:9px;background:rgba(255,255,255,0.16);color:#fff;">🔒 비공개로 할게요</button>
+        </div>
+      </section>
+    ` : '';
+
+    const elapsedMin = Math.floor(preview.elapsedSec / 60);
+    const harvestDetail = preview.ready
+      ? `⭐+${preview.sp} SP${preview.shards ? ` · 🎫조각 +${preview.shards}` : ''}${preview.nekaHeart ? ` · 👑네카 +${preview.nekaHeart}%` : ''}`
+      : '시설에서 스타 포인트를 차곡차곡 모으는 중… (최대 12시간 누적)';
+
+    const facilitiesHtml = HOUSE_FACILITIES.map(f => {
+      const lv = h.facilities[f.id] || 0;
+      const isMax = lv >= FACILITY_MAX_LV;
+      const cost = isMax ? null : f.upgradeCosts[lv + 1];
+      const canAfford = cost !== null && (save.starPoints || 0) >= cost;
+      const assigned = h.assignedIdols[f.id];
+      const rate = lv > 0 ? Math.round((f.spPerHour[lv] || 0) * (assigned ? 1.5 : 1)) : f.spPerHour[1];
+      const pips = '●'.repeat(lv) + '○'.repeat(FACILITY_MAX_LV - lv);
+      const optionsHtml = [
+        `<option value="">배치 안함</option>`,
+        ...activeMembers.map(id => `<option value="${id}" ${assigned === id ? 'selected' : ''}>${esc(IDOLS[id].name)} (+50%)</option>`)
+      ].join('');
+
+      return `
+        <article class="house-facility-card" style="border-color:${lv > 0 ? `${f.color}66` : 'rgba(255,255,255,0.14)'}">
+          <div class="house-facility-head">
+            <div>
+              <span class="chip-tag" style="background:${f.color}">${lv > 0 ? `Lv.${lv} ${pips}` : '미건설'}</span>
+              <strong style="display:block;font-size:13.5px;margin-top:3px;">${f.name}</strong>
+              <small style="color:var(--text-dim);font-size:11px;line-height:1.35;display:block;margin-top:2px;">${f.desc}</small>
+            </div>
+            <button class="btn-mini" data-upgrade-fac="${f.id}" ${isMax ? 'disabled style="opacity:0.5"' : canAfford ? '' : 'style="opacity:0.45"'}>
+              ${isMax ? 'MAX' : lv === 0 ? `건설 ⭐${cost}` : `강화 ⭐${cost}`}
+            </button>
+          </div>
+          <div class="house-facility-foot">
+            <small style="color:var(--chusi);font-weight:800;font-size:11px;">
+              ${lv > 0 ? `⏱ 시간당 ⭐${rate} SP${assigned ? ' (배치 +50%!)' : ''}` : `건설 시 시간당 ⭐${rate} SP 생산`}
+            </small>
+            ${lv > 0 ? `<select class="house-assign-select" data-assign-fac="${f.id}" aria-label="${f.short} 담당 멤버">${optionsHtml}</select>` : ''}
+          </div>
+        </article>
+      `;
+    }).join('');
+
+    const guestbookHtml = (h.guestbook || []).length
+      ? h.guestbook.slice(0, 8).map(g => `
+          <div class="quest-card">
+            <div class="quest-top">
+              <span style="color:var(--chusi);font-size:12px;">${esc(g.name)}</span>
+              <small style="color:var(--text-dim);font-size:10.5px;">${esc(g.date || '')}</small>
+            </div>
+            <small style="color:#f5eeff;font-size:11.5px;">${esc(g.text)}</small>
+          </div>
+        `).join('')
+      : '<p class="modal-intro">아직 방명록이 비어 있어요! P2P 공유를 켜두면 다른 프로듀서들이 놀러 와 화환과 ⭐25 SP를 남겨주고 갑니다.</p>';
+
+    bodyHtml = `
+      ${consentHtml}
+      ${renderHouseDioramaHtml(mySnap, { editable: true })}
+      <div class="house-harvest-bar ${preview.ready ? 'is-ready' : ''}">
+        <div class="house-harvest-info">
+          <strong>🎁 오프라인 하우스 수확 (보유 ⭐${save.starPoints || 0} SP)</strong>
+          <small>${harvestDetail} · 조각 ${h.ticketShards || 0}/5 (${elapsedMin}분 경과)</small>
+        </div>
+        <button class="btn-mini" id="house-harvest-btn" type="button" ${preview.ready ? '' : 'disabled style="opacity:0.45"'}>
+          ${preview.ready ? `수확 ⭐+${preview.sp}` : '대기중'}
+        </button>
+      </div>
+      <div class="regime-top" style="padding:0 2px;">
+        <h3 style="margin:0;font-size:13.5px;color:var(--chusi);">🏗️ 라이브하우스 시설 관리</h3>
+        <small style="color:var(--luna);font-weight:800;font-size:11px;">${startFever > 0 ? `☕ 라이브 시작 피버 +${startFever}% 적용중!` : '꿀물카페 건설 시 시작 피버 UP!'}</small>
+      </div>
+      ${facilitiesHtml}
+      <label class="setting-row">
+        <div>
+          <strong>📡 내 라이브하우스 P2P 목록에 공개</strong>
+          <small>${h.shareEnabled ? '공개 ON · P2P 프로듀서 방문 목록에 자동 노출됩니다' : '비공개 OFF · 내 하우스가 다른 사람 목록에 보이지 않아요'}</small>
+        </div>
+        <input type="checkbox" id="house-share-toggle" ${h.shareEnabled ? 'checked' : ''}>
+      </label>
+      <h3 style="margin:4px 0 0;font-size:13.5px;">📖 방명록 &amp; 받은 화환 (${h.wreathsReceived || 0}개)</h3>
+      ${guestbookHtml}
+    `;
+  } else if (tab === 'dispatch') {
+    const busyIds = new Set((h.dispatches || []).map(d => d.idolId));
+    const availableIdols = activeMembers.filter(id => !busyIds.has(id));
+
+    const activeListHtml = (h.dispatches || []).length
+      ? h.dispatches.map(d => {
+          const m = DISPATCH_MISSIONS.find(x => x.id === d.missionId);
+          const idol = IDOLS[d.idolId];
+          const remSec = Math.max(0, (d.endsAt - now) / 1000);
+          const totalSec = Math.max(1, (d.endsAt - d.startedAt) / 1000);
+          const pct = Math.min(100, Math.round((1 - remSec / totalSec) * 100));
+          const done = remSec <= 0;
+          return `
+            <article class="house-dispatch-card ${done ? 'is-done' : ''}">
+              <div class="house-dir-top">
+                <div style="display:flex;align-items:center;gap:8px;">
+                  <img src="${idol?.sprite || './assets/chusi.png'}" alt="${esc(idol?.name || '')}" style="width:38px;height:38px;object-fit:contain;">
+                  <div>
+                    <strong style="font-size:13px;display:block;">${esc(idol?.name || '멤버')} · ${esc(m?.name || '파견')}</strong>
+                    <small style="color:var(--text-dim);font-size:11px;" data-dispatch-rem="${d.id}" data-ends-at="${d.endsAt}">
+                      ${done ? '✨ 복귀 완료! 보상을 수령하세요!' : `⏱ 남은 시간 ${formatCountdownSec(remSec)}`}
+                    </small>
+                  </div>
+                </div>
+                <button class="btn-mini" data-claim-dispatch="${d.id}" ${done ? '' : 'disabled style="opacity:0.45"'}>
+                  ${done ? '🎁 수확!' : formatCountdownSec(remSec)}
+                </button>
+              </div>
+              <div class="quest-bar"><i style="width:${pct}%"></i></div>
+            </article>
+          `;
+        }).join('')
+      : '<p class="modal-intro">현재 출동 중인 파견 팀이 없어요! 아래 게릴라 홍보에 멤버를 보내 ⭐ SP와 🎫 스카우트 티켓을 모아보세요.</p>';
+
+    const missionCardsHtml = DISPATCH_MISSIONS.map(m => {
+      const idolOptions = availableIdols.map(id => {
+        const inDeck = save.selectedSquad.includes(id);
+        return `<option value="${id}">${esc(IDOLS[id].name)}${inDeck ? ' (덱 편성중)' : ' (대기중 ✨)'}</option>`;
+      }).join('');
+      const canStart = (h.dispatches || []).length < 3 && availableIdols.length > 0;
+      return `
+        <article class="house-dispatch-card" style="border-color:${m.color}55;">
+          <div>
+            <span class="chip-tag" style="background:${m.color}">${Math.round(m.durationSec / 60)}분 원정</span>
+            <strong style="display:block;font-size:13.5px;margin-top:3px;">${m.name}</strong>
+            <small style="color:var(--text-dim);font-size:11px;display:block;margin-top:2px;">${m.desc}</small>
+          </div>
+          <div class="house-facility-foot">
+            <select class="house-assign-select" data-dispatch-idol="${m.id}" ${canStart ? '' : 'disabled'}>
+              ${availableIdols.length ? idolOptions : '<option value="">파견 가능한 멤버 없음</option>'}
+            </select>
+            <button class="btn-mini" data-start-dispatch="${m.id}" ${canStart ? '' : 'disabled style="opacity:0.45"'}>🚐 파견 출발</button>
+          </div>
+        </article>
+      `;
+    }).join('');
+
+    bodyHtml = `
+      <p class="modal-intro">현역 멤버를 게릴라 홍보·원정에 파견하면 오프라인 중에도 ⭐ SP, 🎫 티켓 조각(5개=티켓 1장), 👑 네카 마음을 챙겨 돌아옵니다! (최대 3팀 · 라이브 덱 출격에도 지장 없어요)</p>
+      <h3 style="margin:2px 0 0;font-size:13.5px;color:var(--chusi);">⏱ 진행 중인 파견 (${(h.dispatches || []).length} / 3)</h3>
+      ${activeListHtml}
+      <h3 style="margin:6px 0 0;font-size:13.5px;color:var(--luna);">🗺️ 게릴라 홍보·원정 목록 (보유 조각 ${h.ticketShards || 0}/5)</h3>
+      ${missionCardsHtml}
+    `;
+  } else {
+    // Visit Tab: either Visit View for a selected house, or P2P Shared Directory + NPC Showcases!
+    const todayKey = localDateKey();
+    if (visitingHouse) {
+      const target = visitingHouse;
+      const visited = h.visitedToday?.[target.sid] === todayKey;
+      const statusPill = target.isNpc
+        ? '👑 라이벌 쇼케이스'
+        : target.isOnline
+          ? '🟢 P2P 실시간 접속중'
+          : '🕒 최근 P2P 공유 (오프라인 방문)';
+      bodyHtml = `
+        <button class="text-btn" id="house-visit-back" type="button" style="text-align:left;">← 프로듀서 목록으로 돌아가기</button>
+        ${renderHouseDioramaHtml(target, { ownerLabel: `${target.name} · ${statusPill}` })}
+        <div class="quest-card">
+          <div class="quest-top">
+            <span>제${target.regimeNumber || 1}체제 · 최고 ${(target.bestScore || 0).toLocaleString('ko-KR')}점</span>
+            <span style="color:var(--chusi)">✨ 매력 ${target.appeal || 0}</span>
+          </div>
+          <small style="color:#f3ebff;font-size:11.5px;">${esc(target.greeting || '반가워요! 내 라이브하우스에 화환이나 일손을 남겨주고 가세요!')}</small>
+        </div>
+        <div class="house-visit-actions">
+          <button class="house-visit-btn wreath" id="house-act-wreath" type="button" ${visited ? 'disabled' : ''}>
+            <span>💐 축하 화환 보내기</span>
+            <small>${visited ? '오늘 방문 완료 ✓' : '답례 ⭐+25 SP (상대도 +25 SP!)'}</small>
+          </button>
+          <button class="house-visit-btn help" id="house-act-help" type="button" ${visited ? 'disabled' : ''}>
+            <span>🧹 굿즈샵 일손 돕기</span>
+            <small>${visited ? '오늘 방문 완료 ✓' : '⭐+18 SP · 🎫티켓조각 +1'}</small>
+          </button>
+        </div>
+      `;
+    } else {
+      const renderDirCard = (houseItem) => {
+        const visited = h.visitedToday?.[houseItem.sid] === todayKey;
+        const badgeHtml = houseItem.isNpc
+          ? '<span class="chip-tag" style="background:#ff6ba9">👑 라이벌 쇼케이스</span>'
+          : houseItem.isOnline
+            ? '<span class="chip-tag" style="background:#4de1d6">🟢 P2P 접속중</span>'
+            : '<span class="chip-tag" style="background:#b685ff">🕒 최근 공유</span>';
+        const avatars = (houseItem.featuredIdols || ['chusi'])
+          .filter(id => IDOLS[id])
+          .slice(0, 4)
+          .map(id => `<img src="${IDOLS[id].sprite}" alt="${esc(IDOLS[id].name)}">`)
+          .join('');
+        return `
+          <article class="house-dir-card ${houseItem.isNpc ? 'is-npc' : ''}">
+            <div class="house-dir-top">
+              <div>
+                ${badgeHtml}
+                <strong style="display:block;font-size:13.5px;margin-top:3px;">🏠 ${esc(houseItem.houseName)}</strong>
+                <small style="color:var(--text-dim);font-size:11px;">${esc(houseItem.name)} · ✨매력 ${houseItem.appeal || 0} · 💐화환 ${houseItem.wreaths || 0}</small>
+              </div>
+              <button class="btn-mini" data-visit-sid="${esc(houseItem.sid)}" style="${visited ? 'opacity:0.65;background:#4de1d6;' : ''}">
+                ${visited ? '구경하기 ✓' : '방문 💐'}
+              </button>
+            </div>
+            <div class="house-dir-avatars">
+              ${avatars}
+              ${houseItem.nekaHere ? '<img src="./assets/otaku_neka.png" alt="네카" title="VIP 네카 방문중!">' : ''}
+            </div>
+          </article>
+        `;
+      };
+
+      const p2pHtml = p2pHouses.length
+        ? p2pHouses.map(renderDirCard).join('')
+        : `<div class="quest-card" style="border:1px dashed rgba(77,225,214,0.45);">
+            <strong style="font-size:12.5px;color:var(--luna);">📡 P2P 공유 프로듀서 탐색 중…</strong>
+            <small style="display:block;margin-top:4px;color:var(--text-dim);font-size:11.5px;line-height:1.45;">
+              초대 코드 입력 없이도, P2P 공개가 켜진 다른 프로듀서가 접속하면 이곳에 자동으로 라이브하우스가 등록되어 오프라인 상태에서도 방문할 수 있어요!<br>
+              (지금 바로 새 브라우저 탭을 열면 내 부계정 하우스가 1초 만에 뜹니다 ✨)
+            </small>
+          </div>`;
+
+      bodyHtml = `
+        <div class="quest-card" style="border:1px solid rgba(77,225,214,0.35);">
+          <div class="quest-top">
+            <span>📡 P2P 공유 하우스 목록 (${p2pHouses.length}곳)</span>
+            <span style="color:${h.shareEnabled ? 'var(--luna)' : 'var(--text-dim)'}">${h.shareEnabled ? '내 하우스 공개 ON' : '내 하우스 비공개'}</span>
+          </div>
+          <small style="color:var(--text-dim);font-size:11px;">매일 각 하우스에 1회 화환(⭐+25 SP) 또는 일손 돕기(⭐+18 SP · 조각+1)로 보상을 받을 수 있어요!</small>
+        </div>
+        <h3 style="margin:2px 0 0;font-size:13.5px;color:var(--luna);">🌐 P2P 프로듀서 라이브하우스</h3>
+        ${p2pHtml}
+        <h3 style="margin:6px 0 0;font-size:13.5px;color:#ff6ba9;">👑 라이벌 공식 쇼케이스 하우스 (매일 방문 가능)</h3>
+        ${NPC_SHOWCASE_HOUSES.map(renderDirCard).join('')}
+      `;
+    }
+  }
+
+  openModal('MY LIVEHOUSE', `마이 라이브하우스 · ✨매력 ${appeal}`, tabsHtml + bodyHtml);
+  houseModalOpen = true;
+
+  // Bind tab navigation
+  $('modal-body').querySelectorAll('[data-htab]').forEach(btn => {
+    btn.addEventListener('click', () => openHouseModal(btn.dataset.htab));
+  });
+
+  if (tab === 'my') {
+    $('house-consent-yes')?.addEventListener('click', () => {
+      h.shareEnabled = true;
+      h.sharePrompted = true;
+      persist();
+      syncMyHouseToRelay();
+      updateHome();
+      if (save.settings.sound) audio?.cue('perfect');
+      toast('📡 내 라이브하우스가 P2P 프로듀서 목록에 공개되었어요!');
+      openHouseModal('my');
+    });
+    $('house-consent-no')?.addEventListener('click', () => {
+      h.shareEnabled = false;
+      h.sharePrompted = true;
+      persist();
+      syncMyHouseToRelay();
+      updateHome();
+      toast('🔒 비공개로 설정했어요! (언제든 하단 스위치로 다시 공개 가능)');
+      openHouseModal('my');
+    });
+    $('house-rename-btn')?.addEventListener('click', () => {
+      const next = window.prompt('라이브하우스 이름을 입력하세요 (최대 20자):', h.houseName);
+      if (next && next.trim()) {
+        h.houseName = next.trim().slice(0, 20);
+        persist();
+        syncMyHouseToRelay();
+        toast(`🏠 하우스 이름이 「${h.houseName}」(으)로 변경됐어요!`);
+        openHouseModal('my');
+      }
+    });
+    $('house-harvest-btn')?.addEventListener('click', () => {
+      const res = harvestHouse(save);
+      if (!res.ok) { toast(res.reason); return; }
+      if (save.settings.sound) audio?.cue('clear');
+      persist();
+      updateHome();
+      toast(res.message);
+      openHouseModal('my');
+    });
+    $('modal-body').querySelectorAll('[data-upgrade-fac]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const res = upgradeFacility(save, btn.dataset.upgradeFac);
+        if (!res.ok) { toast(res.reason); return; }
+        if (save.settings.sound) audio?.cue('skill');
+        addNews('🏗️ 라이브하우스 증축!', res.message);
+        persist();
+        updateHome();
+        syncMyHouseToRelay();
+        toast(res.message);
+        openHouseModal('my');
+      });
+    });
+    $('modal-body').querySelectorAll('[data-assign-fac]').forEach(sel => {
+      sel.addEventListener('change', () => {
+        const res = assignIdolToFacility(save, sel.dataset.assignFac, sel.value || null);
+        if (!res.ok) { toast(res.reason); return; }
+        if (save.settings.sound) audio?.cue('kingblade');
+        persist();
+        syncMyHouseToRelay();
+        toast(res.message);
+        openHouseModal('my');
+      });
+    });
+    $('house-share-toggle')?.addEventListener('change', e => {
+      h.shareEnabled = e.target.checked;
+      h.sharePrompted = true;
+      persist();
+      syncMyHouseToRelay();
+      updateHome();
+      toast(h.shareEnabled ? '📡 내 하우스 P2P 공개 ON!' : '🔒 내 하우스 비공개 OFF!');
+      openHouseModal('my');
+    });
+  } else if (tab === 'dispatch') {
+    $('modal-body').querySelectorAll('[data-start-dispatch]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const mid = btn.dataset.startDispatch;
+        const sel = $('modal-body').querySelector(`[data-dispatch-idol="${mid}"]`);
+        const idolId = sel?.value;
+        if (!idolId) { toast('파견할 멤버를 선택해 주세요!'); return; }
+        const res = startDispatch(save, mid, idolId);
+        if (!res.ok) { toast(res.reason); return; }
+        if (save.settings.sound) audio?.cue('join');
+        persist();
+        updateHome();
+        toast(res.message);
+        openHouseModal('dispatch');
+      });
+    });
+    $('modal-body').querySelectorAll('[data-claim-dispatch]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const res = claimDispatch(save, btn.dataset.claimDispatch);
+        if (!res.ok) { toast(res.reason); return; }
+        if (save.settings.sound) audio?.cue('clear');
+        addNews('🚐 멤버 파견 복귀!', res.message);
+        persist();
+        updateHome();
+        toast(res.message);
+        openHouseModal('dispatch');
+      });
+    });
+    if ((h.dispatches || []).length > 0) {
+      houseRefreshTimer = setInterval(() => {
+        if (!houseModalOpen || houseTab !== 'dispatch' || $('modal-backdrop').hidden) {
+          clearInterval(houseRefreshTimer);
+          houseRefreshTimer = null;
+          return;
+        }
+        const t = Date.now();
+        let becameReady = false;
+        $('modal-body').querySelectorAll('[data-dispatch-rem]').forEach(el => {
+          const endsAt = Number(el.dataset.endsAt || 0);
+          const rem = (endsAt - t) / 1000;
+          if (rem <= 0) becameReady = true;
+          else el.textContent = `⏱ 남은 시간 ${formatCountdownSec(rem)}`;
+        });
+        if (becameReady) {
+          updateHome();
+          openHouseModal('dispatch');
+        }
+      }, 1000);
+    }
+  } else if (visitingHouse) {
+    const target = visitingHouse;
+    $('house-visit-back')?.addEventListener('click', () => openHouseModal('visit', null));
+    const performVisit = (action) => {
+      const res = visitRemoteHouse(save, target, action);
+      if (!res.ok) { toast(res.reason); return; }
+      if (!target.isNpc) {
+        relay.sendHouseVisit(target.sid, action);
+        if (save.house.discoveredHouses?.[target.sid]) {
+          save.house.discoveredHouses[target.sid].wreaths = (save.house.discoveredHouses[target.sid].wreaths || 0) + 1;
+        }
+      }
+      target.wreaths = (target.wreaths || 0) + 1;
+      if (save.settings.sound) audio?.cue('perfect');
+      persist();
+      updateHome();
+      toast(res.message);
+      openHouseModal('visit', target);
+    };
+    $('house-act-wreath')?.addEventListener('click', () => performVisit('wreath'));
+    $('house-act-help')?.addEventListener('click', () => performVisit('help'));
+  } else {
+    const allVisitTargets = [...p2pHouses, ...NPC_SHOWCASE_HOUSES];
+    $('modal-body').querySelectorAll('[data-visit-sid]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const found = allVisitTargets.find(x => x.sid === btn.dataset.visitSid);
+        if (found) openHouseModal('visit', { ...found });
+      });
+    });
+  }
 }
 
 // 4-Tab New Regime & Rival Diplomacy Producer Hub
@@ -1970,6 +2571,7 @@ $('tour-play-btn').addEventListener('click', () => launchTour(Boolean(save.tourR
 $('rush-play-btn').addEventListener('click', launchBossRush);
 $('finisher-tap-btn').addEventListener('click', () => engine.tapFinisher());
 $('home-fortune-btn').addEventListener('click', openArchiveModal);
+$('nav-house').addEventListener('click', () => openHouseModal('my'));
 $('nav-squad').addEventListener('click', () => openSquadModal(hasAffordableRecruit() ? 'scout' : 'deck'));
 $('nav-chapters').addEventListener('click', () => openChaptersModal(CHAPTERS[nextStoryChapterIndex()]?.act || 1));
 $('nav-album').addEventListener('click', () => openAlbumModal('idols'));
@@ -2111,7 +2713,8 @@ if (save.relay.enabled) {
     roomCode: save.relay.roomCode,
     nickname: save.relay.nickname,
     initialState: getLocalRelayState()
-  });
+  }).then(() => syncMyHouseToRelay());
+  syncMyHouseToRelay();
 } else {
   updateRelayBadges();
 }

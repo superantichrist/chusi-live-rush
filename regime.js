@@ -15,6 +15,7 @@ import {
   deckAdvantageAgainst
 } from './data.js';
 import { localDateKey } from './journey.js';
+import { defaultHouseState, normalizeHouseState, computeHouseStartFever } from './house.js';
 
 export const SAVE_KEY = 'chusi.liverush.v1';
 
@@ -94,7 +95,9 @@ export function defaultSave() {
     equippedGoods: ['first_kingblade'],
     bestBossRushTime: null,
     bestBossRushScore: 0,
-    bossRushClears: 0
+    bossRushClears: 0,
+    // v8.0 My Livehouse (Facilities, Idle Dispatches & P2P Shared Directory)
+    house: defaultHouseState()
   };
 }
 
@@ -207,6 +210,7 @@ export function migrateAndNormalizeSave(raw, todayKey = localDateKey()) {
   if (Number.isFinite(raw.bestBossRushTime) && raw.bestBossRushTime > 0) base.bestBossRushTime = Number(raw.bestBossRushTime.toFixed(1));
   if (Number.isFinite(raw.bestBossRushScore)) base.bestBossRushScore = Math.max(0, Math.floor(raw.bestBossRushScore));
   if (Number.isFinite(raw.bossRushClears)) base.bossRushClears = Math.max(0, Math.floor(raw.bossRushClears));
+  base.house = normalizeHouseState(raw.house);
 
   let migratedFromV1 = false;
   let migratedToV3 = false;
@@ -344,7 +348,7 @@ export function computeDeckBuffs(save) {
     mixDurationMult: 1,
     fanMult: 1,
     startKingbladeLv: 1,
-    startFever: save.releaseBoostReady ? 50 : 0,
+    startFever: Math.min(100, (save.releaseBoostReady ? 50 : 0) + computeHouseStartFever(save.house)),
     startShield: 0,
     nekaDmgMult: 1,
     gritBonus

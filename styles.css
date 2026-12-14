@@ -446,8 +446,8 @@ body {
 
 .home-nav {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 8px;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
   margin-top: 2px;
 }
 
@@ -458,9 +458,9 @@ body {
   background: rgba(29, 19, 54, 0.85);
   color: var(--text-main);
   font-family: inherit;
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 800;
-  padding: 9px 4px;
+  padding: 8px 2px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -2060,4 +2060,311 @@ body {
 .toast.visible {
   opacity: 1;
   transform: translate(-50%, 0);
+}
+
+/* ==================== MY LIVEHOUSE (v8.0) ==================== */
+.house-consent-card {
+  border-radius: 16px;
+  padding: 12px 13px;
+  background: linear-gradient(135deg, rgba(77, 225, 214, 0.2), rgba(255, 216, 59, 0.16));
+  border: 1.5px solid rgba(77, 225, 214, 0.65);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.house-consent-card strong {
+  font-size: 13.5px;
+  color: #fff;
+}
+
+.house-consent-card p {
+  margin: 0;
+  font-size: 11.5px;
+  color: #e9ddff;
+  line-height: 1.45;
+}
+
+.house-consent-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.house-diorama {
+  position: relative;
+  border-radius: 18px;
+  overflow: hidden;
+  padding: 12px;
+  min-height: 158px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  background:
+    linear-gradient(180deg, rgba(19, 11, 40, 0.72) 0%, rgba(28, 13, 56, 0.56) 52%, rgba(16, 8, 34, 0.92) 100%),
+    url('./assets/bg_basement.jpg') center/cover no-repeat;
+  border: 1.5px solid rgba(255, 216, 59, 0.45);
+  box-shadow: 0 10px 26px rgba(10, 4, 24, 0.55);
+}
+
+.house-diorama-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.house-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.house-title-wrap strong {
+  font-size: 15px;
+  font-weight: 900;
+  color: #fff;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.75);
+}
+
+.house-rename-btn {
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(16, 10, 32, 0.72);
+  color: var(--chusi);
+  border-radius: 999px;
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 800;
+  padding: 3px 8px;
+  cursor: pointer;
+}
+
+.house-diorama-badges {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.house-stage-cast {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 6px;
+  padding: 10px 0 4px;
+  min-height: 82px;
+}
+
+.house-idol-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.house-idol-sprite {
+  width: 56px;
+  height: 56px;
+  object-fit: contain;
+  filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.65));
+  animation: idolBob 2.2s ease-in-out infinite;
+}
+
+.house-idol-slot:nth-child(2) .house-idol-sprite { animation-delay: 0.35s; }
+.house-idol-slot:nth-child(3) .house-idol-sprite { animation-delay: 0.7s; }
+.house-idol-slot:nth-child(4) .house-idol-sprite { animation-delay: 1.05s; }
+
+.house-idol-slot.is-neka .house-idol-sprite {
+  filter: drop-shadow(0 0 12px rgba(255, 223, 77, 0.85));
+}
+
+.house-idol-tag {
+  font-size: 9.5px;
+  font-weight: 900;
+  color: #fff;
+  background: rgba(16, 9, 34, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  padding: 1px 6px;
+  border-radius: 999px;
+}
+
+.house-facility-strip {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.house-fac-pill {
+  font-size: 10px;
+  font-weight: 800;
+  color: #f4ecff;
+  background: rgba(16, 10, 34, 0.8);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 999px;
+  padding: 2px 8px;
+}
+
+.house-fac-pill.active {
+  border-color: rgba(255, 216, 59, 0.65);
+  color: var(--chusi);
+}
+
+.house-harvest-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  border-radius: 16px;
+  padding: 11px 12px;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1.5px solid rgba(255, 216, 59, 0.32);
+}
+
+.house-harvest-bar.is-ready {
+  background: linear-gradient(135deg, rgba(255, 216, 59, 0.18), rgba(77, 225, 214, 0.16));
+  border-color: var(--chusi);
+  box-shadow: 0 0 18px rgba(255, 216, 59, 0.25);
+}
+
+.house-harvest-info strong {
+  display: block;
+  font-size: 13px;
+  color: #fff;
+}
+
+.house-harvest-info small {
+  display: block;
+  font-size: 11px;
+  color: var(--text-dim);
+  margin-top: 2px;
+}
+
+.house-facility-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-radius: 16px;
+  padding: 11px 12px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.house-facility-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.house-facility-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.house-assign-select {
+  border-radius: 10px;
+  border: 1px solid rgba(77, 225, 214, 0.45);
+  background: rgba(15, 10, 34, 0.9);
+  color: #fff;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 800;
+  padding: 5px 8px;
+  outline: none;
+}
+
+.house-dispatch-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-radius: 15px;
+  padding: 11px 12px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+.house-dispatch-card.is-done {
+  border-color: var(--chusi);
+  background: linear-gradient(135deg, rgba(255, 216, 59, 0.16), rgba(255, 107, 169, 0.14));
+}
+
+.house-dir-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-radius: 16px;
+  padding: 11px 12px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(77, 225, 214, 0.3);
+}
+
+.house-dir-card.is-npc {
+  border-color: rgba(255, 107, 169, 0.35);
+}
+
+.house-dir-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.house-dir-avatars {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.house-dir-avatars img {
+  width: 34px;
+  height: 34px;
+  object-fit: contain;
+  border-radius: 10px;
+  background: rgba(18, 10, 38, 0.72);
+  padding: 2px;
+}
+
+.house-visit-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.house-visit-btn {
+  border: 0;
+  border-radius: 14px;
+  padding: 12px 10px;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 900;
+  color: #190e2c;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+
+.house-visit-btn small {
+  font-size: 10.5px;
+  font-weight: 800;
+  opacity: 0.85;
+}
+
+.house-visit-btn.wreath {
+  background: linear-gradient(135deg, #ffe875, #ff9bd2);
+}
+
+.house-visit-btn.help {
+  background: linear-gradient(135deg, #4de1d6, #a5f3fc);
+}
+
+.house-visit-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }

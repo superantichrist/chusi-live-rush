@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko" data-app-version="7.0.0">
+<html lang="ko" data-app-version="8.0.0">
 <head>
   <meta charset="utf-8">
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
@@ -10,17 +10,17 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="츄시 라이브 러시">
-  <meta name="description" content="점프는 안녕! 한 손으로 달리는 초고속 지하돌 라이브 & 레스 액션. 30챕터·네카 쟁탈전·3대 라이벌 보스 러시·무서버 P2P 실시간 중계!">
+  <meta name="description" content="점프는 안녕! 한 손으로 달리는 초고속 지하돌 라이브 & 레스 액션. 30챕터·네카 쟁탈전·마이 라이브하우스 & P2P 공유 방문·보스 러시!">
   <meta property="og:title" content="츄시의 반짝 라이브 러시!">
   <meta property="og:description" content="관객 3명 지하 라이브하우스에서 단독 만석 공연과 VIP 네카 쟁탈전까지! 모바일에서 바로 즐기는 지하돌 라이브 액션.">
   <meta property="og:type" content="website">
   <title>츄시의 반짝 라이브 러시!</title>
   <link rel="icon" href="./assets/app-icon.png" type="image/png">
   <link rel="apple-touch-icon" href="./assets/app-icon.png">
-  <link rel="stylesheet" href="./styles.css?v=700">
+  <link rel="stylesheet" href="./styles.css?v=800">
   <link rel="preload" href="./assets/chusi.png" as="image">
-  <script src="./audio.js?v=700" defer></script>
-  <script type="module" src="./app.js?v=700"></script>
+  <script src="./audio.js?v=800" defer></script>
+  <script type="module" src="./app.js?v=800"></script>
 </head>
 <body>
   <main class="game-shell" id="game-shell" data-screen="home">
@@ -137,6 +137,7 @@
         </div>
 
         <nav class="home-nav" aria-label="주요 메뉴">
+          <button class="nav-btn" id="nav-house" type="button"><span>🏠</span>하우스<em class="nav-dot" id="nav-house-dot" hidden>NEW</em></button>
           <button class="nav-btn" id="nav-squad" type="button"><span>👑</span>신체제·덱<em class="nav-dot" id="nav-squad-dot" hidden>NEW</em></button>
           <button class="nav-btn" id="nav-chapters" type="button"><span>🎬</span>챕터</button>
           <button class="nav-btn" id="nav-album" type="button"><span>📸</span>도감</button>

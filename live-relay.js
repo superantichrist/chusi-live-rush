@@ -60,6 +60,8 @@ export class LiveRelay {
     this.onUpdate = options.onUpdate || (() => {});
     this.onLiveEvent = options.onLiveEvent || (() => {});
     this.onCheer = options.onCheer || (() => {});
+    this.onHouseSnapshot = options.onHouseSnapshot || (() => {});
+    this.onHouseVisit = options.onHouseVisit || (() => {});
     this.loadTrystero = options.loadTrystero || defaultLoadTrystero;
     this.BroadcastChannelCtor = options.BroadcastChannelCtor
       ?? (typeof BroadcastChannel !== 'undefined' ? BroadcastChannel : null);
@@ -75,8 +77,10 @@ export class LiveRelay {
 
     this.room = null;
     this.bc = null;
-    this.senders = { state: null, event: null, cheer: null, bye: null };
+    this.senders = { state: null, event: null, cheer: null, bye: null, house: null, visit: null };
     this.peers = new Map(); // senderId -> peer info
+    this.remoteHouses = new Map(); // senderId -> shared HouseSnapshot (online peers)
+    this.houseSnapshot = null; // local HouseSnapshot when shareEnabled === true
     this.rtcPeerToSender = new Map(); // trystero peerId -> senderId
     this.seenMsgIds = new Set();
     this.feed = []; // recent live relay feed (max 20)
@@ -108,6 +112,7 @@ export class LiveRelay {
       peerCount: peers.length,
       onlineCount: (this.enabled ? 1 : 0) + peers.length,
       peers,
+      remoteHouses: [...this.remoteHouses.values()].sort((a, b) => (b.appeal || 0) - (a.appeal || 0)),
       feed: [...this.feed],
       lastError: this.lastError
     };
@@ -173,21 +178,29 @@ export class LiveRelay {
       const [sendEvent, onEvent] = room.makeAction('levent');
       const [sendCheer, onCheer] = room.makeAction('lcheer');
       const [sendBye, onBye] = room.makeAction('lbye');
-      this.senders = { state: sendState, event: sendEvent, cheer: sendCheer, bye: sendBye };
+      const [sendHouse, onHouse] = room.makeAction('lhouse');
+      const [sendVisit, onVisit] = room.makeAction('lvisit');
+      this.senders = { state: sendState, event: sendEvent, cheer: sendCheer, bye: sendBye, house: sendHouse, visit: sendVisit };
 
       onState((data, rtcPeerId) => this.handleIncomingState(data, rtcPeerId));
       onEvent((data, rtcPeerId) => this.handleIncomingEvent(data, rtcPeerId));
       onCheer((data, rtcPeerId) => this.handleIncomingCheer(data, rtcPeerId));
       onBye((data, rtcPeerId) => this.handleIncomingBye(data, rtcPeerId));
+      onHouse((data, rtcPeerId) => this.handleIncomingHouse(data, rtcPeerId));
+      onVisit((data, rtcPeerId) => this.handleIncomingVisit(data, rtcPeerId));
 
       const onJoin = (rtcPeerId) => {
         if (this.lastLocalState && this.senders.state) {
           try { this.senders.state(this.buildStatePayload(this.lastLocalState), rtcPeerId); } catch (_) {}
         }
+        if (this.houseSnapshot && this.senders.house) {
+          try { this.senders.house(this.buildHousePayload(this.houseSnapshot), rtcPeerId); } catch (_) {}
+        }
       };
       const onLeave = (rtcPeerId) => {
         const sid = this.rtcPeerToSender.get(rtcPeerId);
         this.rtcPeerToSender.delete(rtcPeerId);
+        if (sid) this.remoteHouses.delete(sid);
         if (sid && this.peers.has(sid)) {
           const left = this.peers.get(sid);
           this.peers.delete(sid);
@@ -209,6 +222,7 @@ export class LiveRelay {
         text: `${nextRoom === DEFAULT_ROOM_CODE ? '공용 라이브하우스' : `방 [${nextRoom}]`} 입장 완료! (${transportName})`
       });
       if (this.lastLocalState) this.publishState(this.lastLocalState);
+      if (this.houseSnapshot) this.publishHouse(this.houseSnapshot);
       this.notify();
       return true;
     } catch (err) {
@@ -217,6 +231,7 @@ export class LiveRelay {
       this.status = this.bc ? 'local-only' : 'error';
       this.transportName = this.bc ? '로컬 탭 중계' : '';
       if (this.lastLocalState) this.publishState(this.lastLocalState);
+      if (this.houseSnapshot) this.publishHouse(this.houseSnapshot);
       this.notify();
       return false;
     }
@@ -233,6 +248,8 @@ export class LiveRelay {
         else if (msg.channel === 'levent') this.handleIncomingEvent(msg.payload, null);
         else if (msg.channel === 'lcheer') this.handleIncomingCheer(msg.payload, null);
         else if (msg.channel === 'lbye') this.handleIncomingBye(msg.payload, null);
+        else if (msg.channel === 'lhouse') this.handleIncomingHouse(msg.payload, null);
+        else if (msg.channel === 'lvisit') this.handleIncomingVisit(msg.payload, null);
       };
       this.bc = bc;
     } catch (_) {
@@ -258,8 +275,9 @@ export class LiveRelay {
       try { this.bc.close?.(); } catch (_) {}
       this.bc = null;
     }
-    this.senders = { state: null, event: null, cheer: null, bye: null };
+    this.senders = { state: null, event: null, cheer: null, bye: null, house: null, visit: null };
     this.peers.clear();
+    this.remoteHouses.clear();
     this.rtcPeerToSender.clear();
     if (keepDisabled) {
       this.enabled = false;
@@ -272,7 +290,52 @@ export class LiveRelay {
   setNickname(name) {
     this.nickname = sanitizeNickname(name);
     if (this.enabled && this.lastLocalState) this.publishState(this.lastLocalState);
+    if (this.enabled && this.houseSnapshot) this.publishHouse(this.houseSnapshot);
     this.notify();
+  }
+
+  buildHousePayload(snapshot) {
+    return {
+      sid: this.selfId,
+      isNpc: false,
+      hidden: false,
+      name: this.nickname,
+      houseName: String(snapshot?.houseName || '스튜디오 말랑 지하 2층').slice(0, 20),
+      appeal: Math.max(0, Math.floor(Number(snapshot?.appeal) || 0)),
+      regimeNumber: Math.max(1, Math.floor(Number(snapshot?.regimeNumber) || 1)),
+      bestScore: Math.max(0, Math.floor(Number(snapshot?.bestScore) || 0)),
+      facilities: snapshot?.facilities && typeof snapshot.facilities === 'object' ? { ...snapshot.facilities } : { practice: 1 },
+      featuredIdols: Array.isArray(snapshot?.featuredIdols) ? snapshot.featuredIdols.slice(0, 4) : ['chusi'],
+      nekaHere: Boolean(snapshot?.nekaHere),
+      wreaths: Math.max(0, Math.floor(Number(snapshot?.wreaths) || 0)),
+      updatedAt: this.now()
+    };
+  }
+
+  publishHouse(snapshot) {
+    this.houseSnapshot = snapshot || null;
+    if (!this.enabled) return;
+    if (!snapshot) {
+      this.rawBroadcast('house', 'lhouse', { sid: this.selfId, hidden: true, ts: this.now() });
+      return;
+    }
+    this.rawBroadcast('house', 'lhouse', this.buildHousePayload(snapshot));
+  }
+
+  sendHouseVisit(targetSid, action = 'wreath') {
+    if (!this.enabled || !targetSid || targetSid === this.selfId) return false;
+    const now = this.now();
+    const payload = {
+      sid: this.selfId,
+      msgId: `${this.selfId}:vis:${now}:${Math.random().toString(36).slice(2, 6)}`,
+      targetSid: String(targetSid),
+      fromName: this.nickname,
+      action: action === 'help' ? 'help' : 'wreath',
+      ts: now
+    };
+    this.markSeen(payload.msgId);
+    this.rawBroadcast('visit', 'lvisit', payload);
+    return true;
   }
 
   buildStatePayload(state) {
@@ -370,6 +433,7 @@ export class LiveRelay {
       this.pushFeed({ kind: 'join', name: peer.name, text: `라이브하우스에 접속했어요! (${peer.stage})` });
       // Reply immediately so the new peer sees us right away
       if (this.lastLocalState) this.publishState(this.lastLocalState);
+      if (this.houseSnapshot) this.publishHouse(this.houseSnapshot);
     }
     this.notify();
   }
@@ -410,6 +474,7 @@ export class LiveRelay {
   handleIncomingBye(data) {
     if (!data || !data.sid || data.sid === this.selfId) return;
     if (this.markSeen(data.msgId)) return;
+    this.remoteHouses.delete(data.sid);
     const left = this.peers.get(data.sid);
     if (left) {
       this.peers.delete(data.sid);
@@ -418,12 +483,66 @@ export class LiveRelay {
     }
   }
 
+  handleIncomingHouse(data, rtcPeerId) {
+    if (!data || !data.sid || data.sid === this.selfId) return;
+    if (rtcPeerId) this.rtcPeerToSender.set(rtcPeerId, data.sid);
+    const sid = String(data.sid);
+    if (data.hidden) {
+      this.remoteHouses.delete(sid);
+      this.onHouseSnapshot({ sid, hidden: true });
+      this.notify();
+      return;
+    }
+    const snap = {
+      sid,
+      isNpc: false,
+      name: sanitizeNickname(data.name),
+      houseName: String(data.houseName || '말랑 라이브하우스').slice(0, 20),
+      appeal: Math.max(0, Math.floor(Number(data.appeal) || 0)),
+      regimeNumber: Math.max(1, Math.floor(Number(data.regimeNumber) || 1)),
+      bestScore: Math.max(0, Math.floor(Number(data.bestScore) || 0)),
+      facilities: data.facilities && typeof data.facilities === 'object' ? { ...data.facilities } : { practice: 1 },
+      featuredIdols: Array.isArray(data.featuredIdols) ? data.featuredIdols.slice(0, 4) : ['chusi'],
+      nekaHere: Boolean(data.nekaHere),
+      wreaths: Math.max(0, Math.floor(Number(data.wreaths) || 0)),
+      updatedAt: Number(data.updatedAt) || this.now()
+    };
+    this.remoteHouses.set(sid, snap);
+    this.onHouseSnapshot(snap);
+    this.notify();
+  }
+
+  handleIncomingVisit(data, rtcPeerId) {
+    if (!data || !data.sid || data.sid === this.selfId) return;
+    if (this.markSeen(data.msgId)) return;
+    if (rtcPeerId) this.rtcPeerToSender.set(rtcPeerId, data.sid);
+    if (data.targetSid && data.targetSid !== this.selfId) return;
+    const visit = {
+      sid: String(data.sid),
+      msgId: data.msgId,
+      targetSid: String(data.targetSid || this.selfId),
+      fromName: sanitizeNickname(data.fromName),
+      action: data.action === 'help' ? 'help' : 'wreath',
+      ts: Number(data.ts) || this.now()
+    };
+    this.pushFeed({
+      kind: 'cheer',
+      name: visit.fromName,
+      text: visit.action === 'help'
+        ? '🧹 내 라이브하우스 굿즈샵 일손을 도와줬어요! (⭐+25 SP)'
+        : '💐 내 라이브하우스에 축하 화환을 보냈어요! (⭐+25 SP)'
+    });
+    this.onHouseVisit(visit);
+    this.notify();
+  }
+
   pruneStalePeers() {
     const cutoff = this.now() - PEER_TTL_MS;
     let changed = false;
     for (const [sid, peer] of this.peers.entries()) {
       if ((peer.lastSeen || 0) < cutoff) {
         this.peers.delete(sid);
+        this.remoteHouses.delete(sid);
         changed = true;
       }
     }
