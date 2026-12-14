@@ -262,6 +262,7 @@ function setScreen(next) {
   updateNewsBadge();
   updateRelayBadges();
   relay.publishState(getLocalRelayState());
+  if (next === 'home') checkForNewAppVersion();
 }
 
 function nextStoryChapterIndex() {
@@ -304,7 +305,8 @@ function updateHome() {
   }
 
   const activeCount = IDOL_IDS.filter(id => save.memberStates[id]?.status === 'active').length;
-  $('home-stats').textContent = `제${save.regimeNumber}체제 · 최고 ${save.bestScore.toLocaleString('ko-KR')}점 · 🎫 ${save.scoutTickets}장 · 현역 ${activeCount}/${IDOL_IDS.length}`;
+  const appVer = document.documentElement.dataset.appVersion || '5.0.1';
+  $('home-stats').textContent = `v${appVer} · 제${save.regimeNumber}체제 · 최고 ${save.bestScore.toLocaleString('ko-KR')}점 · 🎫 ${save.scoutTickets}장 · 현역 ${activeCount}/${IDOL_IDS.length}`;
 
   const dot = $('nav-squad-dot');
   if (dot) {
@@ -1840,7 +1842,7 @@ $('modal-backdrop').addEventListener('click', e => { if (e.target === $('modal-b
 
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && screen === 'play') pauseGame();
-  else if (!document.hidden && screen === 'home') checkForNewAppVersion();
+  else if (!document.hidden) checkForNewAppVersion();
 });
 
 let lastRelayPush = 0;
@@ -1864,8 +1866,9 @@ function loop(now) {
 
 window.addEventListener('beforeunload', () => relay.disconnect({ keepDisabled: false }));
 
-// iOS Home Screen Web App version check — shows a glowing Version-Up button on Home when an update is available!
+// Proactive version check (startup + every 60s + visibility resume + Home return) — visible right on Home without opening Settings!
 let pendingRemoteVersion = '';
+let notifiedRemoteVersion = '';
 
 function applyAppUpdate(targetVer = pendingRemoteVersion) {
   persist();
@@ -1887,17 +1890,24 @@ async function checkForNewAppVersion() {
     const match = html.match(/data-app-version="([^"]+)"/);
     const remoteVer = match?.[1];
     const btn = $('home-update-btn');
+    const txt = $('home-update-text');
     if (remoteVer && remoteVer !== localVer) {
       pendingRemoteVersion = remoteVer;
-      if (btn) {
-        btn.hidden = false;
-        btn.textContent = `🚀 새 버전 v${remoteVer} 업데이트! (저장 100% 유지)`;
+      if (btn) btn.hidden = false;
+      if (txt) txt.textContent = `🚀 새 버전 v${remoteVer} 출시! 터치해서 업데이트 (저장 유지)`;
+      if (notifiedRemoteVersion !== remoteVer && screen !== 'play') {
+        notifiedRemoteVersion = remoteVer;
+        toast(`🚀 새 버전 v${remoteVer}가 나왔어요! 홈 상단 버튼으로 바로 업데이트!`);
       }
     } else if (btn) {
       btn.hidden = true;
     }
   } catch (_) {}
 }
+
+setInterval(() => {
+  if (!document.hidden && screen !== 'play') checkForNewAppVersion();
+}, 60000);
 
 syncAudioSettings();
 updateHome();

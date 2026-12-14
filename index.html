@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko" data-app-version="5.0.0">
+<html lang="ko" data-app-version="5.0.1">
 <head>
   <meta charset="utf-8">
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
@@ -13,10 +13,10 @@
   <meta property="og:type" content="website">
   <title>츄시의 반짝 라이브 러시!</title>
   <link rel="icon" href="./assets/icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./styles.css?v=500">
+  <link rel="stylesheet" href="./styles.css?v=501">
   <link rel="preload" href="./assets/chusi.png" as="image">
-  <script src="./audio.js?v=500" defer></script>
-  <script type="module" src="./app.js?v=500"></script>
+  <script src="./audio.js?v=501" defer></script>
+  <script type="module" src="./app.js?v=501"></script>
 </head>
 <body>
   <main class="game-shell" id="game-shell" data-screen="home">
@@ -93,15 +93,17 @@
         </div>
       </div>
 
+      <button class="update-banner" id="home-update-btn" type="button" hidden>
+        <span class="update-banner-badge">NEW</span>
+        <span id="home-update-text">🚀 새 버전 출시! 터치해서 업데이트 (저장 유지)</span>
+      </button>
+
       <div class="home-title-block">
         <h1><span>츄시의</span> 반짝 라이브 러시!</h1>
         <p class="home-sub">점프는 안녕! 킹블·오타 입덕·동료 합동 피버로 만석 라이브까지!</p>
         <button class="fortune-pill" id="home-fortune-btn" type="button">
           <span class="fortune-dot" id="fortune-dot"></span>
           <span id="home-fortune-text">오늘의 라이브 운세 불러오는 중…</span>
-        </button>
-        <button class="update-pill" id="home-update-btn" type="button" hidden>
-          🚀 새 버전 업데이트 가능! (저장 100% 유지)
         </button>
       </div>
 

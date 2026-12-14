@@ -313,27 +313,38 @@ body {
   box-shadow: 0 0 10px var(--chusi);
 }
 
-.update-pill {
-  display: inline-flex;
+.update-banner {
+  width: 100%;
+  display: flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 8px;
   margin-top: 8px;
-  padding: 7px 14px;
-  border-radius: 999px;
-  border: 1.5px solid #ffe875;
+  padding: 9px 12px;
+  border-radius: 14px;
+  border: 2px solid #ffe875;
   background: linear-gradient(135deg, #ff7b00 0%, #ff4f8b 100%);
   color: #fff;
   font-family: inherit;
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 900;
   cursor: pointer;
-  box-shadow: 0 6px 20px rgba(255, 79, 139, 0.45);
+  box-shadow: 0 8px 24px rgba(255, 79, 139, 0.52);
   animation: burstPulse 1.3s ease-in-out infinite;
 }
 
-.update-pill:active {
-  transform: scale(0.95);
+.update-banner:active {
+  transform: scale(0.97);
+}
+
+.update-banner-badge {
+  font-size: 10px;
+  font-weight: 900;
+  color: #1f1135;
+  background: #ffe875;
+  padding: 2px 6px;
+  border-radius: 999px;
+  flex-shrink: 0;
 }
 
 .home-stage-showcase {
