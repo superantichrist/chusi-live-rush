@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko" data-app-version="3.4.1">
+<html lang="ko" data-app-version="3.4.2">
 <head>
   <meta charset="utf-8">
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
@@ -13,10 +13,10 @@
   <meta property="og:type" content="website">
   <title>츄시의 반짝 라이브 러시!</title>
   <link rel="icon" href="./assets/icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./styles.css?v=341">
+  <link rel="stylesheet" href="./styles.css?v=342">
   <link rel="preload" href="./assets/chusi.png" as="image">
-  <script src="./audio.js?v=341" defer></script>
-  <script type="module" src="./app.js?v=341"></script>
+  <script src="./audio.js?v=342" defer></script>
+  <script type="module" src="./app.js?v=342"></script>
 </head>
 <body>
   <main class="game-shell" id="game-shell" data-screen="home">
@@ -38,9 +38,19 @@
           <button class="icon-btn" id="hud-pause-btn" type="button" aria-label="일시정지">❚❚</button>
         </div>
       </div>
-      <div class="hud-subrow">
+      <div class="hud-subrow" id="hud-subrow">
         <div class="progress-track" aria-hidden="true"><div class="progress-fill" id="hud-progress"></div></div>
         <span class="combo-pill" id="hud-combo" hidden>0 COMBO</span>
+      </div>
+      <div class="boss-hud" id="boss-hud" hidden>
+        <div class="boss-hp-track" id="boss-hp-track">
+          <div class="boss-hp-fill" id="boss-hp-fill"></div>
+          <span class="boss-hp-text" id="boss-hp-text">BOSS 0%</span>
+        </div>
+        <div class="boss-share-track" id="boss-share-track" hidden>
+          <div class="boss-share-fill" id="boss-share-fill"></div>
+          <span class="boss-share-text" id="boss-share-text">말랑 50% ⚔️ 50% 라이벌</span>
+        </div>
       </div>
       <div class="hud-meta-row">
         <span class="meta-chip" id="hud-fans">관객 0명</span>

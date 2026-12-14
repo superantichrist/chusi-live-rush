@@ -362,11 +362,45 @@ function updatePlayHUD() {
     }
   }
 
+  const showBossHud = s.bossActive && s.bossMaxHp > 0;
+  const subrow = $('hud-subrow');
+  const bossHud = $('boss-hud');
+  if (subrow) subrow.hidden = showBossHud;
+  if (bossHud) {
+    bossHud.hidden = !showBossHud;
+    if (showBossHud) {
+      const bossPct = Math.max(0, Math.min(100, Math.round((1 - s.bossHp / Math.max(1, s.bossMaxHp)) * 100)));
+      const hpTrack = $('boss-hp-track');
+      hpTrack.classList.toggle('phase-2', s.bossPhase === 2);
+      hpTrack.classList.toggle('phase-3', s.bossPhase >= 3);
+      $('boss-hp-fill').style.width = `${bossPct}%`;
+      const mins = Math.floor((s.bossElapsed || 0) / 60);
+      const secs = String(Math.floor((s.bossElapsed || 0) % 60)).padStart(2, '0');
+      const phaseTag = s.rivalTeamId ? `P${s.bossPhase}/3 · ${mins}:${secs} · ` : '';
+      const gritTag = s.gritRevives > 0 ? ` · 🔥×${s.gritRevives}` : '';
+      $('boss-hp-text').textContent = `${phaseTag}♥ ${bossPct}% · ${s.bossTitle.slice(0, 18)}${gritTag}`;
+
+      const shareTrack = $('boss-share-track');
+      if (s.rivalTeamId && RIVAL_TEAMS[s.rivalTeamId]) {
+        const team = RIVAL_TEAMS[s.rivalTeamId];
+        const share = Math.max(0, Math.min(100, Math.round(s.audienceShare)));
+        shareTrack.hidden = false;
+        shareTrack.style.background = team.color;
+        const shareFill = $('boss-share-fill');
+        shareFill.style.width = `${share}%`;
+        shareFill.classList.toggle('is-danger', share <= 25);
+        $('boss-share-text').textContent = `말랑 ${share}%  ⚔️  ${100 - share}% ${team.name}`;
+      } else {
+        shareTrack.hidden = true;
+      }
+    }
+  }
+
   const pct = s.bossActive ? 100 : Math.min(100, (s.stageTime / Math.max(1, s.stageConfig.duration)) * 100);
   $('hud-progress').style.width = `${pct}%`;
 
   const comboEl = $('hud-combo');
-  comboEl.hidden = s.combo < 2;
+  comboEl.hidden = showBossHud || s.combo < 2;
   if (s.combo >= 2) comboEl.textContent = `${s.combo} COMBO!`;
 
   const kbNames = ['', '🔦 Lv.1 싱글 킹블', '🔦 Lv.2 더블 킹블', '✨ Lv.3 3갈래 킹블', '🌈 Lv.4 레인보우 MAX'];

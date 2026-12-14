@@ -145,8 +145,13 @@ export class StageRenderer {
     // Items
     for (const item of s.items) this.drawItem(ctx, item);
 
-    // Otakus
-    for (const o of s.otakus) this.drawOtaku(ctx, o, s);
+    // Draw regular crowd first, then Bosses & VIP Neka on top so bosses are NEVER hidden!
+    for (const o of s.otakus) {
+      if (!o.isBoss && o.type !== 'neka') this.drawOtaku(ctx, o, s);
+    }
+    for (const o of s.otakus) {
+      if (o.isBoss || o.type === 'neka') this.drawOtaku(ctx, o, s);
+    }
 
     // VIP Neka Rival-Hunt Tether & Live Lane Pointer Guide!
     this.drawNekaLocatorOverlay(ctx, s);
@@ -225,8 +230,7 @@ export class StageRenderer {
     // Popups
     this.drawPopups(ctx, s);
 
-    // Boss HP gauge & banners
-    if (s.bossActive && s.bossMaxHp > 0) this.drawBossBar(ctx, s);
+    // Banners (Boss HP & Audience Share bars are rendered in HTML #boss-hud above stage)
     if (s.bannerTimer > 0) this.drawBanner(ctx, s);
 
     // UO / Fever vignette & speedlines

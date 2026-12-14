@@ -1043,7 +1043,7 @@ export class LiveRushEngine {
     const def = OTAKU_TYPES.neka;
     const moods = OTAKU_MOODS.neka;
     const scaledHp = s.stageConfig?.act >= 6 ? 7 : s.stageConfig?.act === 5 ? 6 : def.hp;
-    const targetY = s.bossActive ? 305 + Math.round(this.rand() * 55) : 255 + Math.round(this.rand() * 75);
+    const targetY = s.bossActive ? 338 + Math.round(this.rand() * 52) : 255 + Math.round(this.rand() * 75);
     const neka = {
       id: this.nextId++,
       type: 'neka',
@@ -1164,8 +1164,8 @@ export class LiveRushEngine {
         s.otakus.push({
           id: this.nextId++, type: 'frontrow',
           x: roster.length >= 2 ? STAGE_W * (idx === 0 ? 0.3 : 0.7) : STAGE_W * 0.5,
-          y: -60, targetY: 178 + idx * 14,
-          vx: (idx === 0 ? 1 : -1) * 105, speed: 120,
+          y: -60, targetY: 238 + idx * 14,
+          vx: (idx === 0 ? 1 : -1) * 105, speed: 135,
           hp: eachHp, maxHp: eachHp, radius: 44,
           converted: false, convertTimer: 0, hitFlash: 0,
           ddPool: BASE_DD_COLORS, ddColorIndex: 0, ddTimer: 0, focusPhase: 0,
@@ -1194,7 +1194,7 @@ export class LiveRushEngine {
       xs.forEach((bx, idx) => {
         s.otakus.push({
           id: this.nextId++, type: 'jijang', x: bx, y: -40 - idx * 14,
-          targetY: 165 + (idx === 1 ? -18 : 12), vx: (idx - 1) * 28, speed: 120,
+          targetY: 226 + (idx === 1 ? -10 : 12), vx: (idx - 1) * 28, speed: 135,
           hp: eachHp, maxHp: eachHp, radius: 34, converted: false, convertTimer: 0,
           hitFlash: 0, ddPool: BASE_DD_COLORS, ddColorIndex: 0, ddTimer: 0, focusPhase: 0,
           mood: 'init', temptTimer: 0, isBoss: true, bossIdolId: null, wavePhase: idx * 1.4, speech: '😑 어디 한 번 보자'
@@ -1209,7 +1209,7 @@ export class LiveRushEngine {
         s.otakus.push({
           id: this.nextId++, type: 'frontrow',
           x: count === 2 ? STAGE_W * (i === 0 ? 0.32 : 0.68) : STAGE_W * 0.5,
-          y: -55, targetY: 168 + i * 24, vx: (i === 0 ? 1 : -1) * 95, speed: 115,
+          y: -55, targetY: 232 + i * 20, vx: (i === 0 ? 1 : -1) * 95, speed: 130,
           hp: eachHp, maxHp: eachHp, radius: 44, converted: false, convertTimer: 0,
           hitFlash: 0, ddPool: BASE_DD_COLORS, ddColorIndex: 0, ddTimer: 0, focusPhase: 0,
           mood: 'init', temptTimer: 0, isBoss: true, bossIdolId: null, wavePhase: i * Math.PI, speech: '👑 최전열 사수!!'

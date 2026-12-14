@@ -552,6 +552,91 @@ body {
   border-radius: 999px;
 }
 
+.boss-hud {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: 5px;
+}
+
+.boss-hp-track {
+  position: relative;
+  height: 21px;
+  border-radius: 999px;
+  background: rgba(20, 12, 38, 0.88);
+  border: 1.5px solid #ff6ba9;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.boss-hp-track.phase-2 {
+  border-color: #ff8a2b;
+}
+
+.boss-hp-track.phase-3 {
+  border-color: #ff4769;
+  box-shadow: 0 0 10px rgba(255, 71, 105, 0.45);
+}
+
+.boss-hp-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 0%;
+  background: linear-gradient(90deg, #ff6ba9 0%, #ffd83b 100%);
+  transition: width 0.12s linear;
+}
+
+.boss-hp-text {
+  position: relative;
+  z-index: 1;
+  font-size: 10.5px;
+  font-weight: 900;
+  color: #fff;
+  text-shadow: 0 1px 4px rgba(18, 8, 34, 0.95);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 0 10px;
+}
+
+.boss-share-track {
+  position: relative;
+  height: 15px;
+  border-radius: 999px;
+  background: #ff2e55;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.boss-share-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 50%;
+  background: #ffd83b;
+  transition: width 0.15s ease-out;
+}
+
+.boss-share-fill.is-danger {
+  background: #ff4769;
+}
+
+.boss-share-text {
+  position: relative;
+  z-index: 1;
+  font-size: 9.5px;
+  font-weight: 900;
+  color: #180d2e;
+  white-space: nowrap;
+}
+
 .hud-meta-row {
   display: flex;
   align-items: center;
