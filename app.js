@@ -11,6 +11,7 @@ import {
   ITEM_TYPES,
   ITEM_IDS,
   GOODS_COLLECTION,
+  IDOL_LEVEL_MAX,
   CHAPTERS,
   ENCORE_SKILLS
 } from './data.js';
@@ -39,6 +40,9 @@ import {
   releaseMember,
   consumeRunBuffs,
   pushRegimeLog,
+  idolLevelUpCost,
+  levelUpIdol,
+  toggleEquipGood,
   getActiveRivalRoster,
   pickWaveringRival,
   calcRecruitChance,
@@ -252,10 +256,11 @@ function setScreen(next) {
   $('hud').hidden = next !== 'play' && next !== 'skill';
   $('play-dock').hidden = next !== 'play';
   $('skill-screen').hidden = next !== 'skill';
+  $('finisher-screen').hidden = next !== 'finisher';
   $('pause-screen').hidden = next !== 'pause';
   $('cheki-screen').hidden = next !== 'cheki';
   $('result-screen').hidden = next !== 'result';
-  if (next !== 'play' && next !== 'skill') {
+  if (next !== 'play' && next !== 'skill' && next !== 'finisher') {
     $('drag-hint').hidden = true;
     audio?.stopBgm();
   }
@@ -297,16 +302,22 @@ function updateHome() {
   $('story-play-sub').textContent = ch.nekaSpot ? `👑 네카 목격: ${ch.nekaSpot.zone}` : ch.title;
 
   if (save.tourResume) {
-    $('tour-play-label').textContent = `✦ 투어 바로 이어하기 · 웨이브 ${save.tourResume.waveIndex + 1}`;
-    $('tour-play-sub').textContent = `저장된 점수 ${save.tourResume.score.toLocaleString('ko-KR')} · 제${save.regimeNumber}체제`;
+    $('tour-play-label').textContent = `✦ 투어 이어하기 W.${save.tourResume.waveIndex + 1}`;
+    $('tour-play-sub').textContent = `${save.tourResume.score.toLocaleString('ko-KR')}점 · 제${save.regimeNumber}체제`;
   } else {
-    $('tour-play-label').textContent = '✦ 무한 앙코르 투어 시작';
-    $('tour-play-sub').textContent = `${f.weekdayTheme.name} · 3웨이브마다 라이벌 보스 영입전!`;
+    $('tour-play-label').textContent = '✦ 무한 앙코르 투어';
+    $('tour-play-sub').textContent = `${f.weekdayTheme.name}`;
+  }
+  const rushSub = $('rush-play-sub');
+  if (rushSub) {
+    rushSub.textContent = save.bestBossRushTime
+      ? `최단 ${save.bestBossRushTime}s · ${save.bossRushClears || 0}회 제패`
+      : '3대 라이벌 연속 타임어택';
   }
 
   const activeCount = IDOL_IDS.filter(id => save.memberStates[id]?.status === 'active').length;
-  const appVer = document.documentElement.dataset.appVersion || '5.0.1';
-  $('home-stats').textContent = `v${appVer} · 제${save.regimeNumber}체제 · 최고 ${save.bestScore.toLocaleString('ko-KR')}점 · 🎫 ${save.scoutTickets}장 · 현역 ${activeCount}/${IDOL_IDS.length}`;
+  const appVer = document.documentElement.dataset.appVersion || '7.0.0';
+  $('home-stats').textContent = `v${appVer} · ⭐${save.starPoints || 0} SP · 최고 ${save.bestScore.toLocaleString('ko-KR')}점 · 🎫${save.scoutTickets}`;
 
   const dot = $('nav-squad-dot');
   if (dot) {
@@ -331,7 +342,11 @@ function updateHome() {
 function updatePlayHUD() {
   const s = engine.state;
   const shortVenue = (s.stageConfig.venue || '').split('·')[0].trim();
-  const stageName = s.kind === 'story' ? `CH.${s.stageConfig.number} ${shortVenue}` : s.stageConfig.title;
+  const stageName = s.kind === 'story'
+    ? `CH.${s.stageConfig.number} ${shortVenue}`
+    : s.kind === 'boss_rush'
+      ? `🔥 RUSH ${s.bossRushRound + 1}/3 · ${s.bossRushTotalTime.toFixed(1)}s`
+      : s.stageConfig.title;
   $('hud-stage').textContent = stageName;
   const fullHearts = '♥'.repeat(Math.max(0, s.hp));
   const emptyHearts = '♡'.repeat(Math.max(0, s.maxHp - s.hp));
@@ -512,6 +527,19 @@ function onEngineEvent(ev) {
     setScreen('play');
     updatePlayHUD();
   }
+  if (ev.type === 'finisher_start') {
+    sfx('mix');
+    openFinisherOverlay(ev.finisher);
+  }
+  if (ev.type === 'finisher_beat') {
+    sfx(ev.grade === 'PERFECT' ? 'perfect' : 'convert');
+    if (save.settings.haptics && navigator.vibrate) navigator.vibrate(ev.grade === 'PERFECT' ? 22 : 12);
+    updateFinisherBeatFeedback(ev);
+  }
+  if (ev.type === 'finisher_complete') {
+    sfx('uo');
+    if (screen === 'finisher') setScreen('play');
+  }
   if (ev.type === 'otaku_satisfied') {
     sfx(ev.perfect ? 'perfect' : 'convert');
     recordDiscovery('otaku', ev.otakuType);
@@ -651,6 +679,10 @@ function buildRunOptions() {
   persist();
   return {
     scoreMult: buffs.scoreMult,
+    powerMult: buffs.powerMult,
+    equipBonus: buffs.equipBonus,
+    memberLevels: buffs.memberLevels,
+    maxGritAdd: buffs.maxGritAdd,
     startFever: buffs.startFever,
     regimeNumber: save.regimeNumber,
     rivalRosters
@@ -691,6 +723,44 @@ function launchTour(useResume = true) {
   updatePlayHUD();
   $('drag-hint').hidden = false;
   setTimeout(() => { if (screen === 'play') $('drag-hint').hidden = true; }, 2800);
+}
+
+function launchBossRush() {
+  closeModal();
+  activateAudio(true);
+  const opts = buildRunOptions();
+  engine.startBossRush(save.selectedSquad, dailyFortune(), opts);
+  setScreen('play');
+  updatePlayHUD();
+  $('drag-hint').hidden = false;
+  setTimeout(() => { if (screen === 'play') $('drag-hint').hidden = true; }, 2400);
+}
+
+function openFinisherOverlay(fin) {
+  if (!fin) return;
+  $('finisher-call-text').textContent = fin.calls[0] || '타이가!!';
+  $('finisher-grade-pop').textContent = 'TAP!';
+  for (let i = 0; i < 3; i++) {
+    const dot = $(`fin-dot-${i}`);
+    if (dot) {
+      dot.className = 'fin-dot';
+      dot.textContent = String(i + 1);
+    }
+  }
+  setScreen('finisher');
+}
+
+function updateFinisherBeatFeedback(ev) {
+  const dot = $(`fin-dot-${ev.step}`);
+  if (dot) {
+    dot.className = `fin-dot is-${ev.grade.toLowerCase()}`;
+    dot.textContent = ev.grade === 'PERFECT' ? '★' : ev.grade === 'GREAT' ? '◎' : '○';
+  }
+  $('finisher-grade-pop').textContent = ev.grade === 'PERFECT' ? 'PERFECT!!' : ev.grade === 'GREAT' ? 'GREAT!' : 'GOOD!';
+  const f = engine.state.finisher;
+  if (f && f.calls[ev.step + 1]) {
+    $('finisher-call-text').textContent = f.calls[ev.step + 1];
+  }
 }
 
 function openSkillPicker(choices) {
@@ -763,7 +833,7 @@ function triggerChekiTap() {
 }
 
 // ==================== SANGOKUSHI POST-BOSS NEGOTIATION MODAL ====================
-function openRivalNegotiationModal(teamId, idolId, audienceShare, onComplete) {
+function openRivalNegotiationModal(teamId, idolId, audienceShare, onComplete, bonusRecruit = 0) {
   const idol = IDOLS[idolId];
   const team = RIVAL_TEAMS[teamId];
   const st = save.memberStates[idolId];
@@ -774,8 +844,9 @@ function openRivalNegotiationModal(teamId, idolId, audienceShare, onComplete) {
 
   const aff = AFFINITIES[idol.affinity] || AFFINITIES.cool;
   const tr = TRAITS[idol.trait] || TRAITS.friendly;
-  const chanceFree = calcRecruitChance(save, idolId, audienceShare, false);
-  const chanceBoost = calcRecruitChance(save, idolId, audienceShare, true);
+  const effectiveShare = Math.min(100, (audienceShare || 65) + Math.round((bonusRecruit || 0) * 1.4));
+  const chanceFree = calcRecruitChance(save, idolId, effectiveShare, false);
+  const chanceBoost = calcRecruitChance(save, idolId, effectiveShare, true);
   const releaseGain = idol.trait === 'friendly' ? 40 : 28;
   const isReturningMallang = !['reina', 'karin', 'scarlet', 'ruby', 'serena', 'noa'].includes(idolId);
 
@@ -795,7 +866,7 @@ function openRivalNegotiationModal(teamId, idolId, audienceShare, onComplete) {
         <div class="goodwill-bar"><i style="width:${st.goodwill}%"></i></div>
       </div>
       <p class="nego-quote">"${esc(idol.waverQuote || '말랑☆스타즈의 무대… 조금 부러웠어…')}"</p>
-      <small style="color:var(--text-dim);font-size:11.5px;">객석 점유율 ${audienceShare}% 승리 · 스킬: ${idol.skillName}</small>
+      <small style="color:var(--text-dim);font-size:11.5px;">객석 점유율 ${audienceShare}% 승리${bonusRecruit ? ` · ⚡ 피니셔 보너스 +${bonusRecruit}%!` : ''} · 스킬: ${idol.skillName}</small>
     </div>
 
     <div class="nego-choices">
@@ -839,7 +910,7 @@ function openRivalNegotiationModal(teamId, idolId, audienceShare, onComplete) {
   };
 
   $('nego-recruit-free').addEventListener('click', () => {
-    const res = negotiateRecruit(save, idolId, audienceShare, false);
+    const res = negotiateRecruit(save, idolId, effectiveShare, false);
     if (save.settings.sound) audio?.cue(res.accepted ? 'join' : 'cheki');
     addNews(res.accepted ? `라이벌 ${idol.name} 전격 영입!` : `${idol.name} 영입 거절`, res.message);
     persist();
@@ -847,7 +918,7 @@ function openRivalNegotiationModal(teamId, idolId, audienceShare, onComplete) {
   });
 
   $('nego-recruit-boost').addEventListener('click', () => {
-    const res = negotiateRecruit(save, idolId, audienceShare, true);
+    const res = negotiateRecruit(save, idolId, effectiveShare, true);
     if (!res.ok) { toast(res.message); return; }
     if (save.settings.sound) audio?.cue(res.accepted ? 'join' : 'cheki');
     addNews(res.accepted ? `라이벌 ${idol.name} 전격 영입!` : `${idol.name} 영입 거절`, res.message);
@@ -879,6 +950,21 @@ function handleStageClear(ev) {
 
   const ch = CHAPTERS[ev.chapterIndex];
   const unlockNotes = [];
+  const spGain = ev.kind === 'boss_rush' ? 150 : (ev.rivalTeamId ? 45 : 25) + (ev.finisherPerfects || 0) * 10;
+  save.starPoints = (save.starPoints || 0) + spGain;
+  unlockNotes.push(`⭐ 육성 스타 포인트 +${spGain} SP 획득! (보유 ${save.starPoints} SP)`);
+
+  if (ev.kind === 'boss_rush') {
+    save.bossRushClears = (save.bossRushClears || 0) + 1;
+    save.bestBossRushScore = Math.max(save.bestBossRushScore || 0, ev.score);
+    if (ev.bossRushTime && (!save.bestBossRushTime || ev.bossRushTime < save.bestBossRushTime)) {
+      save.bestBossRushTime = ev.bossRushTime;
+      unlockNotes.push(`⏱️ 보스 러시 최단 신기록 달성: ${ev.bossRushTime}초!!`);
+    }
+    grantScoutTickets(2, '3대 라이벌 보스 러시 완전 제패!');
+    unlockNotes.push('🎫 스카우트 티켓 +2 획득!');
+  }
+
   if (ev.kind === 'story' && ch) {
     const firstClear = !save.clearedChapters.includes(ev.chapterIndex);
     if (firstClear) {
@@ -929,16 +1015,18 @@ function handleStageClear(ev) {
       $('result-rank-label').textContent = rank.label;
       if (save.settings.sound) audio?.cue('rank');
     }
-    $('result-eyebrow').textContent = `CH.${ch.number} LIVE CLEAR!`;
-    $('result-title').textContent = ch.number === 30
-      ? '👑 네카의 영원한 오시 등극!!'
-      : ch.number === 20 ? '그랜드 아레나 전설의 챔피언!!' : `${ch.title} 클리어!`;
-    $('result-img').src = ch.unlockIdol ? IDOLS[ch.unlockIdol].sprite : IDOLS.chusi.sprite;
+    $('result-eyebrow').textContent = ev.kind === 'boss_rush' ? '🔥 BOSS RUSH ALL CLEAR!!' : `CH.${ch.number} LIVE CLEAR!`;
+    $('result-title').textContent = ev.kind === 'boss_rush'
+      ? `3대 라이벌 제패! (${ev.bossRushTime || 0}초)`
+      : ch.number === 30
+        ? '👑 네카의 영원한 오시 등극!!'
+        : ch.number === 20 ? '그랜드 아레나 전설의 챔피언!!' : `${ch.title} 클리어!`;
+    $('result-img').src = (ev.kind === 'story' && ch?.unlockIdol) ? IDOLS[ch.unlockIdol].sprite : IDOLS.chusi.sprite;
     $('result-grid').innerHTML = `
       <div class="stat-tile"><small>총 점수</small><strong>${ev.score.toLocaleString('ko-KR')}</strong></div>
       <div class="stat-tile"><small>입덕 관객</small><strong>${ev.fans}명</strong></div>
       <div class="stat-tile"><small>최대 콤보 · 그레이즈</small><strong>${ev.maxCombo}C · ⚡${ev.grazeCount || 0}</strong></div>
-      <div class="stat-tile"><small>체키 보너스</small><strong>${ev.chekiSnaps}장 (+${ev.chekiBonusScore})</strong></div>
+      <div class="stat-tile"><small>${ev.kind === 'boss_rush' ? '클리어 타임' : '체키 · 피니셔'}</small><strong>${ev.kind === 'boss_rush' ? `${ev.bossRushTime || 0}s` : `${ev.chekiSnaps}장 · ★${ev.finisherPerfects || 0}/3`}</strong></div>
     `;
     const unlockBox = $('result-unlock');
     if (unlockNotes.length) {
@@ -948,11 +1036,18 @@ function handleStageClear(ev) {
       unlockBox.hidden = true;
     }
 
-    const hasNext = ev.chapterIndex + 1 < CHAPTERS.length;
-    $('result-primary-btn').textContent = hasNext ? `▶ 다음 챕터 · CH.${ev.chapterIndex + 2}` : '✦ 무한 앙코르 투어 출발!';
-    $('result-secondary-btn').textContent = '👑 신체제·덱 편성';
-    resultPrimaryAction = () => (hasNext ? launchStoryChapter(ev.chapterIndex + 1, true) : launchTour(false));
-    resultSecondaryAction = () => { goHome(); openSquadModal('deck'); };
+    if (ev.kind === 'boss_rush') {
+      $('result-primary-btn').textContent = '🔥 보스 러시 신기록 재도전!';
+      $('result-secondary-btn').textContent = '💎 아이돌 육성 · 굿즈 장착';
+      resultPrimaryAction = () => launchBossRush();
+      resultSecondaryAction = () => { goHome(); openSquadModal('growth'); };
+    } else {
+      const hasNext = ev.chapterIndex + 1 < CHAPTERS.length;
+      $('result-primary-btn').textContent = hasNext ? `▶ 다음 챕터 · CH.${ev.chapterIndex + 2}` : '🔥 3대 라이벌 보스 러시!';
+      $('result-secondary-btn').textContent = '💎 아이돌 육성 · 굿즈 장착';
+      resultPrimaryAction = () => (hasNext ? launchStoryChapter(ev.chapterIndex + 1, true) : launchBossRush());
+      resultSecondaryAction = () => { goHome(); openSquadModal('growth'); };
+    }
   };
 
   const maybeNegotiateThenResult = () => {
@@ -960,7 +1055,7 @@ function handleStageClear(ev) {
       const waveringId = pickWaveringRival(save, ev.rivalTeamId, ev.rivalFeaturedBoss);
       if (waveringId) {
         showResultCard();
-        openRivalNegotiationModal(ev.rivalTeamId, waveringId, ev.audienceShare || 65, () => {});
+        openRivalNegotiationModal(ev.rivalTeamId, waveringId, ev.audienceShare || 65, () => {}, ev.finisherBonusRecruit || 0);
         return;
       }
     }
@@ -1023,7 +1118,12 @@ function handleStageFail(ev) {
     unlockBox.hidden = true;
   }
 
-  if (ev.kind === 'story') {
+  if (ev.kind === 'boss_rush') {
+    $('result-primary-btn').textContent = '🔥 보스 러시 다시 도전!';
+    $('result-secondary-btn').textContent = '💎 아이돌 육성 · 굿즈 장착';
+    resultPrimaryAction = () => launchBossRush();
+    resultSecondaryAction = () => { goHome(); openSquadModal('growth'); };
+  } else if (ev.kind === 'story') {
     $('result-primary-btn').textContent = '▶ 상성 덱 정비 후 재도전!';
     $('result-secondary-btn').textContent = '👑 신체제·덱 & 라이벌 확인';
     resultPrimaryAction = () => launchStoryChapter(ev.chapterIndex, false);
@@ -1264,20 +1364,22 @@ function openSquadModal(tab = regimeTab) {
     <section class="regime-summary">
       <div class="regime-top">
         <strong>👑 말랑☆스타즈 제${save.regimeNumber}체제</strong>
-        <span class="ticket-pill">🎫 티켓 ${save.scoutTickets}장</span>
+        <span class="ticket-pill">⭐ ${save.starPoints || 0} SP · 🎫 ${save.scoutTickets}</span>
       </div>
       <div class="aff-chart">속성 상성: ☀해피 &gt; 🌙몽환 &gt; 🔥열정 &gt; ❄쿨 &gt; ☀해피 (✨팝 만능)</div>
       <div class="synergy-list">
+        <span class="synergy-chip">⚡ 화력 ×${buffs.powerMult} · 점수 ×${buffs.scoreMult}</span>
         ${buffs.synergies.map(sy => `<span class="synergy-chip" title="${esc(sy.desc)}">✦ ${esc(sy.name)}</span>`).join('')}
         ${buffs.graduatedCount > 0 ? `<span class="synergy-chip legacy">🎓 졸업 응원 +${buffs.graduatedCount * 8}%</span>` : ''}
         ${buffs.comebackMembers.length > 0 ? `<span class="synergy-chip boost">✨ 복귀 버프 +25%</span>` : ''}
-        ${buffs.startFever > 0 ? `<span class="synergy-chip boost">🔥 쇄신 피버 50%</span>` : ''}
+        ${buffs.startFever > 0 ? `<span class="synergy-chip boost">🔥 시작 피버 ${buffs.startFever}%</span>` : ''}
       </div>
     </section>
-    <div class="tab-bar">
+    <div class="tab-bar tab-bar-5">
       <button class="tab-btn ${tab === 'deck' ? 'active' : ''}" data-rtab="deck">덱 (${save.selectedSquad.length}/4)</button>
+      <button class="tab-btn ${tab === 'growth' ? 'active' : ''}" data-rtab="growth">💎육성·굿즈</button>
       <button class="tab-btn ${tab === 'scout' ? 'active' : ''}" data-rtab="scout">영입·이적</button>
-      <button class="tab-btn ${tab === 'rivals' ? 'active' : ''}" data-rtab="rivals">⚔️ 라이벌</button>
+      <button class="tab-btn ${tab === 'rivals' ? 'active' : ''}" data-rtab="rivals">⚔️라이벌</button>
       <button class="tab-btn ${tab === 'life' ? 'active' : ''}" data-rtab="life">운영·졸업</button>
     </div>
   `;
@@ -1300,11 +1402,68 @@ function openSquadModal(tab = regimeTab) {
             <div class="card-info">
               <span class="chip-tag" style="background:${aff.color}">${aff.icon}${aff.name}</span>
               <span class="chip-tag" style="background:#e2e8f0">${tr.icon}${tr.name}</span>
-              <strong>${idol.name} ${st.comebackRuns > 0 ? `<em style="color:#ff74b8;font-style:normal;font-size:11px;">복귀 ${st.comebackRuns}판!</em>` : ''}</strong>
+              <strong>${idol.name} <em style="color:var(--chusi);font-style:normal;font-size:11.5px;">Lv.${st.level || 1}</em> ${st.comebackRuns > 0 ? `<em style="color:#ff74b8;font-style:normal;font-size:11px;">복귀 ${st.comebackRuns}판!</em>` : ''}</strong>
               <small>${idol.skillName}: ${idol.skillDesc}</small>
             </div>
             <button class="btn-mini" data-toggle-idol="${id}" ${id === 'chusi' || full ? 'disabled' : ''}>
               ${id === 'chusi' ? '리더' : selected ? '편성중' : full ? '4/4' : '편성'}
+            </button>
+          </article>
+        `;
+      }).join('')}
+    `;
+  } else if (tab === 'growth') {
+    const equipped = save.equippedGoods || [];
+    const unlockedGoods = GOODS_COLLECTION.filter(g => save.foundGoods.includes(g.id));
+    const slotHtml = [0, 1, 2].map(i => {
+      const gid = equipped[i];
+      const g = gid ? GOODS_COLLECTION.find(x => x.id === gid) : null;
+      return g
+        ? `<div class="equip-slot-pill filled">📸 ${esc(g.name.slice(0, 8))}<br><span style="color:var(--chusi);font-size:9.5px;">${esc(g.equipLabel)}</span></div>`
+        : `<div class="equip-slot-pill">슬롯 ${i + 1}<br>비어있음</div>`;
+    }).join('');
+
+    bodyHtml = `
+      <h3 style="margin:2px 0 0;font-size:13.5px;color:var(--chusi);">🎒 체키·굿즈 장비 슬롯 (${equipped.length} / 3)</h3>
+      <div class="equip-slot-row">${slotHtml}</div>
+      ${unlockedGoods.map(g => {
+        const isEq = equipped.includes(g.id);
+        return `
+          <article class="list-card ${isEq ? 'selected' : ''}" style="padding:9px 11px;">
+            <div class="card-info">
+              <span class="chip-tag" style="background:${g.color}">${esc(g.equipLabel)}</span>
+              <strong>${esc(g.name)}</strong>
+            </div>
+            <button class="btn-mini" data-equip-good="${g.id}" style="${isEq ? 'background:#4de1d6' : ''}">${isEq ? '장착중 ✓' : '장착'}</button>
+          </article>
+        `;
+      }).join('')}
+
+      <h3 style="margin:8px 0 0;font-size:13.5px;color:var(--luna);">⭐ 아이돌 레벨업 육성 (보유 ${save.starPoints || 0} SP)</h3>
+      <p class="modal-intro">Lv.1 → Lv.${IDOL_LEVEL_MAX} MAX까지 영구 강화! 레벨당 화력 +12% · 점수 +8%, Lv.3/5에 고유 스킬 각성!</p>
+      ${activeMembers.map(id => {
+        const idol = IDOLS[id];
+        const st = save.memberStates[id];
+        const lv = st.level || 1;
+        const cost = idolLevelUpCost(lv);
+        const canUp = cost !== null && (save.starPoints || 0) >= cost;
+        const perk = id === 'chusi'
+          ? 'Lv.3 승부욕 +12% · Lv.5 최대 3회 부활!'
+          : ['sora', 'reina', 'scarlet'].includes(id)
+            ? 'Lv.3 관통 +1 · Lv.5 보스 화력 대폭 상승!'
+            : ['luna', 'miyu', 'noa', 'karin'].includes(id)
+              ? 'Lv.3 실드/힐 쿨타임 -25% 단축!'
+              : 'Lv.3·5 전 스탯 초각성!';
+        return `
+          <article class="list-card">
+            <div class="card-thumb"><img src="${idol.sprite}" alt="${idol.name}"></div>
+            <div class="card-info">
+              <span class="chip-tag" style="background:${idol.color}">Lv.${lv} / ${IDOL_LEVEL_MAX}</span>
+              <strong>${idol.name} · 화력 +${(lv - 1) * 12}%</strong>
+              <small>${perk}</small>
+            </div>
+            <button class="btn-mini" data-levelup-idol="${id}" ${cost === null ? 'disabled style="opacity:0.5"' : canUp ? '' : 'style="opacity:0.45"'}>
+              ${cost === null ? 'MAX' : `⭐${cost}`}
             </button>
           </article>
         `;
@@ -1418,6 +1577,29 @@ function openSquadModal(tab = regimeTab) {
       persist();
       updateHome();
       openSquadModal('deck');
+    });
+  });
+  $('modal-body').querySelectorAll('[data-levelup-idol]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const res = levelUpIdol(save, btn.dataset.levelupIdol);
+      if (!res.ok) { toast(res.reason); return; }
+      if (save.settings.sound) audio?.cue('skill');
+      addNews('⭐ 아이돌 육성 각성!', res.message);
+      persist();
+      updateHome();
+      toast(res.message);
+      openSquadModal('growth');
+    });
+  });
+  $('modal-body').querySelectorAll('[data-equip-good]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const res = toggleEquipGood(save, btn.dataset.equipGood);
+      if (!res.ok) { toast(res.reason); return; }
+      if (save.settings.sound) audio?.cue('kingblade');
+      persist();
+      updateHome();
+      toast(res.message);
+      openSquadModal('growth');
     });
   });
   $('modal-body').querySelectorAll('[data-recruit-idol]').forEach(btn => {
@@ -1766,6 +1948,7 @@ window.addEventListener('keydown', e => {
     return;
   }
   if (screen === 'cheki' && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); triggerChekiTap(); return; }
+  if (screen === 'finisher' && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); engine.tapFinisher(); return; }
   if (screen !== 'play') return;
   if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') engine.setKeyMove('left', true);
   if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') engine.setKeyMove('right', true);
@@ -1784,6 +1967,8 @@ window.addEventListener('keyup', e => {
 // UI Button Events
 $('story-play-btn').addEventListener('click', () => launchStoryChapter(nextStoryChapterIndex(), true));
 $('tour-play-btn').addEventListener('click', () => launchTour(Boolean(save.tourResume)));
+$('rush-play-btn').addEventListener('click', launchBossRush);
+$('finisher-tap-btn').addEventListener('click', () => engine.tapFinisher());
 $('home-fortune-btn').addEventListener('click', openArchiveModal);
 $('nav-squad').addEventListener('click', () => openSquadModal(hasAffordableRecruit() ? 'scout' : 'deck'));
 $('nav-chapters').addEventListener('click', () => openChaptersModal(CHAPTERS[nextStoryChapterIndex()]?.act || 1));
@@ -1819,6 +2004,7 @@ $('cheki-tap-btn').addEventListener('click', triggerChekiTap);
 $('pause-resume-btn').addEventListener('click', resumeGame);
 $('pause-restart-btn').addEventListener('click', () => {
   if (engine.state.kind === 'story') launchStoryChapter(engine.state.chapterIndex, false);
+  else if (engine.state.kind === 'boss_rush') launchBossRush();
   else launchTour(false);
 });
 $('pause-settings-btn').addEventListener('click', openSettingsModal);
@@ -1858,6 +2044,13 @@ function loop(now) {
       lastRelayPush = now;
       relay.publishState(getLocalRelayState());
     }
+  } else if (screen === 'finisher' && engine.state.finisher) {
+    const f = engine.state.finisher;
+    const ring = $('finisher-ring');
+    const target = $('finisher-target');
+    const sc = Math.max(0.55, 2.25 - f.beatProgress * 1.38);
+    if (ring) ring.style.transform = `scale(${sc.toFixed(3)})`;
+    if (target) target.classList.toggle('is-sweet', Math.abs(f.beatProgress - 0.9) <= 0.18);
   } else if (screen === 'cheki') {
     $('cheki-timer').textContent = `${Math.max(0, engine.state.chekiTimer).toFixed(1)}s`;
   }

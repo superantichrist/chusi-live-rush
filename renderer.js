@@ -52,6 +52,7 @@ export class StageRenderer {
     this.ctx = canvas.getContext('2d');
     this.sprites = {};
     this.otakuSprites = {};
+    this.bgSprites = {};
     this.particles = [];
     this.shockwaves = [];
     this.afterimages = [];
@@ -81,6 +82,19 @@ export class StageRenderer {
       img.decoding = 'async';
       img.src = src;
       this.otakuSprites[key] = img;
+    }
+    const bgAssetMap = {
+      basement: './assets/bg_basement.jpg',
+      rainstreet: './assets/bg_rainstreet.jpg',
+      taiban: './assets/bg_taiban.jpg',
+      festival: './assets/bg_festival.jpg',
+      mainhall: './assets/bg_mainhall.jpg'
+    };
+    for (const [key, src] of Object.entries(bgAssetMap)) {
+      const img = new Image();
+      img.decoding = 'async';
+      img.src = src;
+      this.bgSprites[key] = img;
     }
   }
 
@@ -283,13 +297,33 @@ export class StageRenderer {
       : (0.5 + 0.5 * Math.sin(this.time * (isUO || isFever ? 16 : 9.2)));
     const beatPulse = audioBeat;
 
-    // Deep concert hall sky gradient
+    // Deep concert hall sky gradient + Venue Illustration Backdrop (with beat-synced parallax!)
     const grad = ctx.createLinearGradient(0, 0, 0, STAGE_H);
     grad.addColorStop(0, isUO ? '#2e0d00' : theme.bgTop);
     grad.addColorStop(0.32, isUO ? '#571c03' : theme.bgBottom);
     grad.addColorStop(1, isUO ? '#220902' : '#0f081e');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, STAGE_W, STAGE_H);
+
+    const venueImg = this.bgSprites[theme.style] || this.bgSprites.basement;
+    if (venueImg && venueImg.complete && venueImg.naturalWidth > 0) {
+      ctx.save();
+      const zoom = 1.03 + beatPulse * 0.018;
+      const panX = ((s.playerX || STAGE_W / 2) - STAGE_W / 2) * -0.04;
+      const dw = STAGE_W * zoom;
+      const dh = STAGE_H * zoom;
+      ctx.globalAlpha = isUO ? 0.34 : 0.62;
+      ctx.drawImage(venueImg, (STAGE_W - dw) / 2 + panX, (STAGE_H - dh) / 2, dw, dh);
+      // Dark readability scrim so foreground bullets, otaku & idols pop crisply!
+      const scrim = ctx.createLinearGradient(0, 0, 0, STAGE_H);
+      scrim.addColorStop(0, 'rgba(12, 6, 26, 0.42)');
+      scrim.addColorStop(0.45, 'rgba(14, 8, 30, 0.36)');
+      scrim.addColorStop(1, 'rgba(10, 5, 22, 0.68)');
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = scrim;
+      ctx.fillRect(0, 0, STAGE_W, STAGE_H);
+      ctx.restore();
+    }
 
     // Upper Concert Backstage LED Equalizer Wall (pulses dynamically to live energy!)
     const eqCount = 22;

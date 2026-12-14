@@ -131,6 +131,32 @@ body {
   box-shadow: 0 10px 26px rgba(192, 107, 255, 0.36), inset 0 1.5px 0 rgba(255, 255, 255, 0.38);
 }
 
+.btn-rush {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(135deg, #ff2e55 0%, #ff7b00 62%, #ffd83b 100%);
+  color: #fff;
+  box-shadow: 0 10px 26px rgba(255, 46, 85, 0.38), inset 0 1.5px 0 rgba(255, 255, 255, 0.45);
+}
+
+.home-dual-modes {
+  display: grid;
+  grid-template-columns: 1.25fr 1fr;
+  gap: 8px;
+}
+
+.home-dual-modes .btn {
+  padding: 11px 10px;
+}
+
+.home-dual-modes .btn-main {
+  font-size: 13.5px;
+}
+
+.home-dual-modes .btn-sub {
+  font-size: 10.5px;
+}
+
 .btn-secondary {
   background: rgba(255, 255, 255, 0.12);
   color: var(--text-main);
@@ -743,6 +769,158 @@ body {
   0% { opacity: 0; transform: scale(2.1) rotate(-22deg); }
   70% { opacity: 1; transform: scale(0.92) rotate(-6deg); }
   100% { opacity: 1; transform: scale(1) rotate(-8deg); }
+}
+
+/* Climax 3-Beat Rhythm Call Finisher QTE */
+.finisher-screen {
+  justify-content: space-between;
+  align-items: center;
+  padding: calc(28px + env(safe-area-inset-top)) 18px calc(26px + env(safe-area-inset-bottom));
+  background: radial-gradient(circle at center, rgba(64, 18, 92, 0.88), rgba(10, 4, 22, 0.94));
+  backdrop-filter: blur(8px);
+  z-index: 24;
+  text-align: center;
+}
+
+.finisher-header h2 {
+  margin: 6px 0 10px;
+  font-size: 32px;
+  font-weight: 900;
+  color: #ffe875;
+  text-shadow: 0 0 24px rgba(255, 216, 59, 0.75);
+}
+
+.finisher-dots {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+}
+
+.fin-dot {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.fin-dot.is-perfect {
+  border-color: #ffe875;
+  background: linear-gradient(135deg, #ffd83b, #ff6ba9);
+  color: #1f1135;
+}
+
+.fin-dot.is-great {
+  border-color: #4de1d6;
+  background: #4de1d6;
+  color: #12212b;
+}
+
+.fin-dot.is-good {
+  border-color: #b685ff;
+  background: #6366f1;
+}
+
+.finisher-tap-zone {
+  width: 100%;
+  flex: 1;
+  border: 0;
+  background: transparent;
+  color: #fff;
+  font-family: inherit;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  cursor: pointer;
+}
+
+.finisher-arena {
+  position: relative;
+  width: 220px;
+  height: 220px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.finisher-ring {
+  position: absolute;
+  width: 126px;
+  height: 126px;
+  border-radius: 50%;
+  border: 6px solid #4de1d6;
+  box-shadow: 0 0 24px rgba(77, 225, 214, 0.8);
+  pointer-events: none;
+  will-change: transform;
+}
+
+.finisher-target {
+  width: 126px;
+  height: 126px;
+  border-radius: 50%;
+  border: 5px solid rgba(255, 232, 117, 0.9);
+  background: radial-gradient(circle, rgba(255, 216, 59, 0.28), rgba(255, 107, 169, 0.14));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 0 28px rgba(255, 216, 59, 0.45);
+  transition: transform 0.08s ease, box-shadow 0.08s ease;
+}
+
+.finisher-target.is-sweet {
+  border-color: #ffffff;
+  background: radial-gradient(circle, rgba(255, 232, 117, 0.62), rgba(255, 107, 169, 0.35));
+  box-shadow: 0 0 42px rgba(255, 232, 117, 0.95);
+  transform: scale(1.06);
+}
+
+.finisher-target strong {
+  font-size: 24px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+}
+
+.tab-bar-5 {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 4px;
+}
+
+.tab-bar-5 .tab-btn {
+  font-size: 10.5px;
+  padding: 7px 2px;
+}
+
+.equip-slot-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.equip-slot-pill {
+  border-radius: 12px;
+  padding: 7px 6px;
+  text-align: center;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1.5px dashed rgba(255, 255, 255, 0.22);
+  font-size: 10.5px;
+  font-weight: 800;
+  color: var(--text-dim);
+}
+
+.equip-slot-pill.filled {
+  border-style: solid;
+  border-color: var(--chusi);
+  background: rgba(255, 216, 59, 0.14);
+  color: #fff;
 }
 
 .boss-hud {

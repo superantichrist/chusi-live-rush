@@ -10,6 +10,7 @@ import {
   CHEKI_POSES,
   AFFINITIES,
   ENCORE_SKILLS,
+  BOSS_RUSH_ROUNDS,
   evaluateSynergies,
   affinityMultiplier,
   deckAdvantageAgainst
@@ -134,8 +135,11 @@ export class LiveRushEngine {
         fanMult: 1,
         startKingbladeLv: 1,
         startFever: 0,
-        startShield: 0
+        startShield: 0,
+        nekaDmgMult: 1,
+        gritBonus: 0
       },
+      memberLevels: {},
       pendingGuest: null,
       guestJoined: false,
       tourGuestId: null,
@@ -204,6 +208,14 @@ export class LiveRushEngine {
       moodFeed: [],
       lastMoodEmitTime: -10,
       lastMoodPriority: 0,
+      // Boss Rush & Climax 3-Beat Rhythm Call QTE Finisher state
+      bossRushRound: 0,
+      bossRushTotalRounds: 3,
+      bossRushTotalTime: 0,
+      finisher: null,
+      finisherDone: false,
+      finisherPerfects: 0,
+      finisherBonusRecruit: 0,
       // Cheki bonus time
       chekiTimer: 0,
       chekiSnaps: 0,
@@ -327,10 +339,11 @@ export class LiveRushEngine {
   getChusiGritChance() {
     const s = this.state;
     if (!s.bossActive || s.gritRevives >= s.maxGritRevives) return 0;
-    const base = s.gritRevives === 0 ? 0.5 : 0.25;
+    const base = s.gritRevives === 0 ? 0.5 : s.gritRevives === 1 ? 0.25 : 0.18;
     const phaseBonus = s.bossPhase >= 3 ? 0.08 : s.bossPhase === 2 ? 0.04 : 0;
     const comboBonus = s.combo >= 15 ? 0.07 : 0;
-    return Math.min(0.75, base + phaseBonus + comboBonus);
+    const growthBonus = s.regimeBonus?.gritBonus || 0;
+    return Math.min(0.85, base + phaseBonus + comboBonus + growthBonus);
   }
 
   tryChusiGritRevive(reason) {
@@ -444,17 +457,20 @@ export class LiveRushEngine {
   applyRegimeAndSynergies(s, options = {}) {
     const synergies = evaluateSynergies(s.squad);
     s.synergies = synergies.map(x => x.id);
+    const eb = options.equipBonus || {};
     const b = {
       scoreMult: Number(options.scoreMult) > 0 ? Number(options.scoreMult) : 1,
-      powerMult: 1,
-      bossDmgMult: 1,
-      feverGainMult: 1,
-      feverDurationAdd: 0,
-      mixDurationMult: 1,
-      fanMult: 1,
-      startKingbladeLv: 1,
+      powerMult: Number(options.powerMult) > 0 ? Number(options.powerMult) : 1,
+      bossDmgMult: Number(eb.bossDmgMult) > 0 ? Number(eb.bossDmgMult) : 1,
+      feverGainMult: Number(eb.feverGainMult) > 0 ? Number(eb.feverGainMult) : 1,
+      feverDurationAdd: Number(eb.feverDurationAdd) || 0,
+      mixDurationMult: Number(eb.mixDurationMult) > 0 ? Number(eb.mixDurationMult) : 1,
+      fanMult: Number(eb.fanMult) > 0 ? Number(eb.fanMult) : 1,
+      startKingbladeLv: Math.max(1, Math.floor(Number(eb.startKingbladeLv) || 1)),
       startFever: Math.max(0, Math.min(100, Number(options.startFever) || 0)),
-      startShield: (s.squad.includes('luna') || s.squad.includes('noa') || s.squad.includes('karin')) ? 1 : 0
+      startShield: ((s.squad.includes('luna') || s.squad.includes('noa') || s.squad.includes('karin')) ? 1 : 0) + (Number(eb.startShield) || 0),
+      nekaDmgMult: Number(eb.nekaDmgMult) > 0 ? Number(eb.nekaDmgMult) : 1,
+      gritBonus: Number(eb.gritBonus) || 0
     };
 
     if (s.squad.includes('serena')) b.scoreMult *= 1.25;
@@ -474,10 +490,12 @@ export class LiveRushEngine {
     }
 
     s.regimeBonus = b;
+    s.memberLevels = options.memberLevels || {};
+    s.maxGritRevives = 2 + (Number(options.maxGritAdd) || 0);
     s.rivalRosters = options.rivalRosters || {};
-    s.kingbladeLv = Math.max(s.kingbladeLv, b.startKingbladeLv);
+    s.kingbladeLv = Math.max(s.kingbladeLv, Math.min(4, b.startKingbladeLv));
     s.fever = Math.max(s.fever, b.startFever);
-    s.shield = Math.max(s.shield, b.startShield);
+    s.shield = Math.max(s.shield, Math.min(3, b.startShield));
   }
 
   startStory(chapterIndex, squadIds = ['chusi'], fortune = dailyFortune(), options = {}) {
@@ -543,6 +561,102 @@ export class LiveRushEngine {
     const regimeTag = options.regimeNumber ? `제${options.regimeNumber}체제 · ` : '';
     this.showBanner(s.stageConfig.title, `${regimeTag}${s.fortune.weekdayTheme.name}`, s.stageConfig.theme.accent, 2.8);
     this.emit({ type: 'start', kind: 'tour', waveIndex: s.waveIndex, stage: s.stageConfig });
+  }
+
+  startBossRush(squadIds = ['chusi'], fortune = dailyFortune(), options = {}) {
+    const s = this.createEmptyState();
+    s.mode = 'play';
+    s.kind = 'boss_rush';
+    s.fortune = fortune || dailyFortune();
+    s.bossRushRound = 0;
+    s.bossRushTotalRounds = BOSS_RUSH_ROUNDS.length;
+    s.bossRushTotalTime = 0;
+    const initialSquad = ['chusi'];
+    for (const id of squadIds) {
+      if (id !== 'chusi' && IDOLS[id] && !initialSquad.includes(id)) initialSquad.push(id);
+    }
+    s.squad = initialSquad.slice(0, 4);
+    const roundCfg = BOSS_RUSH_ROUNDS[0];
+    s.stageConfig = { ...roundCfg, duration: 2.2 };
+    s.rivalTeamId = roundCfg.boss.rivalTeamId;
+    s.rivalFeaturedBoss = roundCfg.boss.featuredBoss;
+    s.nekaSpawnTimer = roundCfg.nekaConfig?.firstDelay || 8;
+    s.skillOfferedForStage = true; // Offer skill BETWEEN rounds in Boss Rush!
+    this.applyRegimeAndSynergies(s, options);
+    s.kingbladeLv = Math.max(s.kingbladeLv, 3); // Start Boss Rush battle-ready at Lv.3+!
+    this.state = s;
+    this.showBanner('🔥 3대 라이벌 보스 러시 개막!!', '네온 → 크림슨 → 이클립스 3연전 타임어택!', '#ff4769', 2.4);
+    this.emit({ type: 'start', kind: 'boss_rush', round: 1, stage: s.stageConfig });
+  }
+
+  startBossFinisher() {
+    const s = this.state;
+    s.finisherDone = true;
+    s.mode = 'finisher';
+    s.moveLeft = false;
+    s.moveRight = false;
+    s.moveUp = false;
+    s.moveDown = false;
+    s.hazards = [];
+    s.telegraphs = [];
+    s.finisher = {
+      step: 0,
+      calls: ['타이가!!', '파이어!!', '사이바!! 앙코르!!'],
+      beatProgress: 0,
+      beatSpeed: 1.02,
+      perfects: 0,
+      greats: 0,
+      results: [],
+      rivalTeamId: s.rivalTeamId
+    };
+    this.emit({ type: 'finisher_start', finisher: s.finisher });
+  }
+
+  tapFinisher() {
+    const s = this.state;
+    if (s.mode !== 'finisher' || !s.finisher) return null;
+    const f = s.finisher;
+    const dist = Math.abs(f.beatProgress - 0.9);
+    let grade = 'GOOD';
+    let bonus = 350;
+    if (dist <= 0.18) {
+      grade = 'PERFECT';
+      bonus = 1500;
+      f.perfects++;
+    } else if (dist <= 0.36) {
+      grade = 'GREAT';
+      bonus = 850;
+      f.greats++;
+    }
+    const call = f.calls[f.step] || '앙코르!!';
+    f.results.push(grade);
+    s.score += Math.round(bonus * s.regimeBonus.scoreMult);
+    s.shakeTimer = 0.18;
+    s.shakePower = grade === 'PERFECT' ? 8 : 5;
+    this.emit({ type: 'finisher_beat', step: f.step, call, grade, bonus, perfects: f.perfects });
+
+    f.step++;
+    f.beatProgress = 0;
+    if (f.step >= f.calls.length) {
+      this.completeBossFinisher();
+    }
+    return { grade, call, bonus, perfects: f.perfects, done: !s.finisher };
+  }
+
+  completeBossFinisher() {
+    const s = this.state;
+    const f = s.finisher;
+    if (!f) return;
+    s.finisherPerfects = f.perfects;
+    s.finisherBonusRecruit = f.perfects >= 2 ? 15 : f.perfects === 1 ? 7 : 0;
+    s.chekiCount += f.perfects >= 2 ? 2 : 1;
+    s.finisher = null;
+    s.mode = 'play';
+    this.triggerCutIn('chusi', f.perfects >= 2 ? 'PERFECT ENCORE FINISH!!' : 'LIVE ENCORE FINISH!!', `퍼펙트 ${f.perfects}/3 · 영입 보너스 +${s.finisherBonusRecruit}%!`, '#ffd83b', 1.2);
+    this.emit({ type: 'finisher_complete', perfects: s.finisherPerfects, bonusRecruit: s.finisherBonusRecruit });
+    s.bossActive = false;
+    s.bossDefeated = true;
+    this.onBossCleared();
   }
 
   snapshot() {
@@ -738,6 +852,17 @@ export class LiveRushEngine {
     let clampedDt = clamp(Number(dt) || 0, 0, 0.05);
     const s = this.state;
 
+    if (s.mode === 'finisher' && s.finisher) {
+      const f = s.finisher;
+      f.beatProgress += clampedDt * f.beatSpeed;
+      if (s.shakeTimer > 0) s.shakeTimer = Math.max(0, s.shakeTimer - clampedDt);
+      if (f.beatProgress >= 1.32) {
+        // Missed timing window -> auto-complete beat as GOOD so player is never stuck
+        this.tapFinisher();
+      }
+      return;
+    }
+
     if (s.mode === 'cheki') {
       s.chekiTimer -= clampedDt;
       if (s.shakeTimer > 0) s.shakeTimer = Math.max(0, s.shakeTimer - clampedDt);
@@ -752,7 +877,10 @@ export class LiveRushEngine {
           audienceShare: Math.round(s.audienceShare),
           nekaWins: s.nekaWins, nekaLost: s.nekaLost,
           grazeCount: s.grazeCount, hp: s.hp, maxHp: s.maxHp,
-          activeSkills: [...s.activeSkills]
+          activeSkills: [...s.activeSkills],
+          finisherPerfects: s.finisherPerfects,
+          finisherBonusRecruit: s.finisherBonusRecruit,
+          bossRushTime: s.kind === 'boss_rush' ? Number(s.bossRushTotalTime.toFixed(1)) : null
         });
       }
       return;
@@ -775,6 +903,7 @@ export class LiveRushEngine {
 
     s.elapsed += clampedDt;
     s.stageTime += clampedDt;
+    if (s.kind === 'boss_rush') s.bossRushTotalTime += clampedDt;
 
     if (s.invulnTimer > 0) s.invulnTimer = Math.max(0, s.invulnTimer - clampedDt);
     if (s.uoTimer > 0) s.uoTimer = Math.max(0, s.uoTimer - clampedDt);
@@ -799,10 +928,12 @@ export class LiveRushEngine {
     s.frontRowHot = s.playerY <= 445;
     s.heatTier = this.getLiveHeatTier();
 
-    // Squad passives
+    // Squad passives (Lv.3+ support idols reduce cooldown by 25%!)
+    const shieldSupportLv = Math.max(s.memberLevels?.luna || 1, s.memberLevels?.noa || 1, s.memberLevels?.karin || 1);
+    const shieldCooldown = shieldSupportLv >= 3 ? 10.5 : 14;
     if ((this.hasMember('luna') || this.hasMember('noa') || this.hasMember('karin')) && s.shield < 1) {
       s.lunaShieldTimer += clampedDt;
-      if (s.lunaShieldTimer >= 14) {
+      if (s.lunaShieldTimer >= shieldCooldown) {
         s.lunaShieldTimer = 0;
         s.shield = 1;
         this.addPopup(s.playerX, s.playerY - 46, '실드 자동 생성 ON!', '#4de1d6', 15);
@@ -873,7 +1004,8 @@ export class LiveRushEngine {
 
     if (this.hasMember('miyu')) {
       s.miyuHealTimer += clampedDt;
-      if (s.miyuHealTimer >= 18) {
+      const miyuCd = (s.memberLevels?.miyu || 1) >= 3 ? 13.5 : 18;
+      if (s.miyuHealTimer >= miyuCd) {
         s.miyuHealTimer = 0;
         s.miyuHealFlash = 0.8;
         if (s.hp < s.maxHp) {
@@ -1019,9 +1151,13 @@ export class LiveRushEngine {
       s.bossHp = activeBosses.reduce((sum, b) => sum + Math.max(0, b.hp), 0);
       this.checkBossPhaseTransitions();
       if (activeBosses.length === 0) {
-        s.bossActive = false;
-        s.bossDefeated = true;
-        this.onBossCleared();
+        if (s.rivalTeamId && !s.finisherDone) {
+          this.startBossFinisher();
+        } else {
+          s.bossActive = false;
+          s.bossDefeated = true;
+          this.onBossCleared();
+        }
       }
     }
   }
@@ -1284,12 +1420,15 @@ export class LiveRushEngine {
         spawnBullet(pos.x - 6, pos.y - 24, -45, -700, idol.color, 'momo', { big: isBurst });
         spawnBullet(pos.x + 6, pos.y - 24, 45, -700, idol.color, 'momo', { big: isBurst });
       } else if (pos.id === 'sora') {
-        spawnBullet(pos.x, pos.y - 26, 0, -790, idol.color, 'sora', { big: true, pierce: 3, power: power * 1.15 });
+        const extraP = (s.memberLevels?.sora || 1) >= 3 ? 1 : 0;
+        spawnBullet(pos.x, pos.y - 26, 0, -790, idol.color, 'sora', { big: true, pierce: 3 + extraP, power: power * 1.15 });
       } else if (pos.id === 'reina') {
-        spawnBullet(pos.x - 8, pos.y - 24, 48, -780, idol.color, 'reina', { big: true, pierce: 2, power: power * 1.15 });
-        spawnBullet(pos.x + 8, pos.y - 24, -48, -780, idol.color, 'reina', { big: true, pierce: 2, power: power * 1.15 });
+        const extraP = (s.memberLevels?.reina || 1) >= 3 ? 1 : 0;
+        spawnBullet(pos.x - 8, pos.y - 24, 48, -780, idol.color, 'reina', { big: true, pierce: 2 + extraP, power: power * 1.15 });
+        spawnBullet(pos.x + 8, pos.y - 24, -48, -780, idol.color, 'reina', { big: true, pierce: 2 + extraP, power: power * 1.15 });
       } else if (pos.id === 'scarlet') {
-        spawnBullet(pos.x, pos.y - 26, 0, -760, idol.color, 'scarlet', { big: true, pierce: 2, power: power * 1.25 });
+        const extraP = (s.memberLevels?.scarlet || 1) >= 3 ? 1 : 0;
+        spawnBullet(pos.x, pos.y - 26, 0, -760, idol.color, 'scarlet', { big: true, pierce: 2 + extraP, power: power * 1.25 });
       } else if (pos.id === 'berry') {
         const isCrit = Math.random() < 0.25;
         spawnBullet(pos.x, pos.y - 24, (pos.x - s.playerX) * 0.5, -720, isCrit ? '#ff1e56' : idol.color, 'berry', {
@@ -1592,6 +1731,7 @@ export class LiveRushEngine {
     if (o.type === 'jijang' && this.hasMember('rabi')) dmg *= 1.85;
     if ((o.type === 'oshihen' || o.type === 'dd') && this.hasMember('ruby')) dmg *= 2.0;
     if ((o.type === 'neka' || o.type === 'oshihen') && this.hasSkill('neka_magnet')) dmg *= 2.0;
+    if ((o.type === 'neka' || o.type === 'oshihen') && s.regimeBonus.nekaDmgMult > 1) dmg *= s.regimeBonus.nekaDmgMult;
     if (o.isBoss && (this.hasMember('sora') || this.hasMember('reina'))) dmg *= 1.3;
     if (o.isBoss) dmg *= s.regimeBonus.bossDmgMult;
 
@@ -2030,6 +2170,29 @@ export class LiveRushEngine {
       rivalTeamId: defeatedRivalTeam, rivalFeaturedBoss: featured, audienceShare: share
     });
 
+    if (s.kind === 'boss_rush') {
+      if (s.bossRushRound + 1 < BOSS_RUSH_ROUNDS.length) {
+        this.advanceBossRushRound();
+      } else {
+        s.mode = 'clear';
+        this.emit({
+          type: 'stage_clear',
+          kind: 'boss_rush',
+          chapterIndex: 0, waveIndex: s.bossRushRound,
+          score: s.score, fans: s.fans, maxCombo: s.maxCombo,
+          chekiCount: s.chekiCount, chekiSnaps: 0, chekiBonusScore: 0,
+          rivalTeamId: defeatedRivalTeam, rivalFeaturedBoss: featured,
+          audienceShare: share, nekaWins: s.nekaWins, nekaLost: s.nekaLost,
+          grazeCount: s.grazeCount, hp: s.hp, maxHp: s.maxHp,
+          activeSkills: [...s.activeSkills],
+          finisherPerfects: s.finisherPerfects,
+          finisherBonusRecruit: s.finisherBonusRecruit,
+          bossRushTime: Number(s.bossRushTotalTime.toFixed(1))
+        });
+      }
+      return;
+    }
+
     if (s.kind === 'story') {
       s.mode = 'cheki';
       s.chekiTimer = 5.0;
@@ -2041,6 +2204,27 @@ export class LiveRushEngine {
     }
   }
 
+  advanceBossRushRound() {
+    const s = this.state;
+    s.bossRushRound++;
+    const nextCfg = BOSS_RUSH_ROUNDS[s.bossRushRound];
+    s.stageTime = 0;
+    s.bossActive = false;
+    s.bossDefeated = false;
+    s.finisherDone = false;
+    s.gritRevives = 0;
+    s.hazards = [];
+    s.telegraphs = [];
+    s.stageConfig = { ...nextCfg, duration: 2.2 };
+    s.rivalTeamId = nextCfg.boss.rivalTeamId;
+    s.rivalFeaturedBoss = nextCfg.boss.featuredBoss;
+    s.nekaSpawnTimer = nextCfg.nekaConfig?.firstDelay || 7;
+    if (s.hp < s.maxHp) s.hp++;
+    if (s.shield < 1) s.shield = 1;
+    this.showBanner(`🔥 ROUND ${s.bossRushRound + 1}/3 · ${nextCfg.title}`, '컨디션 +1 · 실드 재충전 · 스킬 선택!', nextCfg.theme.accent, 2.4);
+    this.offerEncoreSkills();
+  }
+
   advanceTourWave() {
     const s = this.state;
     s.wavesCleared = Math.max(s.wavesCleared, s.waveIndex + 1);
@@ -2048,6 +2232,7 @@ export class LiveRushEngine {
     s.stageTime = 0;
     s.bossActive = false;
     s.bossDefeated = false;
+    s.finisherDone = false;
     s.skillOfferedForStage = false;
     s.gritRevives = 0;
     s.gritFlash = 0;

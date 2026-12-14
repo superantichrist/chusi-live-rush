@@ -559,24 +559,61 @@ export const CHEKI_POSES = Object.freeze([
   { label: '손키스 팡!', emoji: '💫', bonus: 140 }
 ]);
 
+export const IDOL_LEVEL_MAX = 5;
+export const IDOL_LEVEL_COSTS = Object.freeze([0, 0, 40, 90, 160, 250]);
+
 export const GOODS_COLLECTION = Object.freeze([
-  { id: 'first_kingblade', name: '츄시 첫 레몬 킹블', tag: '굿즈', color: '#ffd83b', desc: '배터리 뚜껑에 노랑 스티커를 붙인 추억의 첫 킹블.' },
-  { id: 'ch1_cheki', name: '홍대 지하 2층 첫 핀체키', tag: '체키', color: '#ffe074', desc: '관객 3명으로 시작해 전원 입덕에 성공한 전설의 첫 라이브 체키!' },
-  { id: 'rain_flyer', name: '빗방울 묻은 손글씨 플라이어', tag: '굿즈', color: '#4de1d6', desc: '홍대 골목에서 루나와 처음 눈을 맞췄던 손글씨 공연 전단지.' },
-  { id: 'luna_duet_cheki', name: '츄시×루나 투샷 체키', tag: '체키', color: '#4de1d6', desc: '음향 하우링을 무반주로 뚫어낸 뒤 대기실에서 찍은 투샷!' },
-  { id: 'momo_dance_cheki', name: '모모의 데코 핑크 란체키', tag: '체키', color: '#ff6ba9', desc: '모모가 반짝이 펜으로 하트를 스무 개 그려준 애정 가득 체키.' },
-  { id: 'rabi_magic_towel', name: '말랑☆스타즈 슬로건 타올', tag: '굿즈', color: '#b685ff', desc: '네 멤버의 컬러가 이어진 첫 공식 굿즈!' },
-  { id: 'soldout_encore_cheki', name: '단독 만석 앙코르 단체 체키', tag: '스페셜 체키', color: '#ff9e2c', desc: '오렌지빛 UO 바다를 등지고 함께 찍은 기적의 단체 체키!' },
-  { id: 'endless_star_acrylic', name: '무한 투어 홀로그램 아크릴', tag: '레어 굿즈', color: '#79c5ff', desc: '무한 앙코르 투어 웨이브 3 돌파 한정판 아크릴 스탠드.' },
-  { id: 'new_regime_poster', name: '신체제(新体制) 피로연 포스터', tag: '신체제', color: '#4f8dff', desc: '말랑☆스타즈 신체제 개막 공식 기념 포스터!' },
-  { id: 'graduation_bouquet_cheki', name: '눈물의 졸업 라이브 꽃다발 체키', tag: '레전드 체키', color: '#ffd83b', desc: '박수 속에 전당 입성한 졸업 멤버의 마지막 앙코르 꽃다발 체키.' },
-  { id: 'legend_100k_crown', name: '10만점 돌파 레전드 왕관 킹블', tag: '명예 굿즈', color: '#ff8a2b', desc: '10만점의 벽을 넘어선 찐 오타 프로듀서 헌정 황금 왕관 킹블!' },
-  { id: 'neon_victory_cheki', name: '네온☆블레이드 대반 승리 체키', tag: '대반 기념', color: '#00d4ff', desc: '홍대 사이버 결전에서 네온☆블레이드를 꺾은 합동 기념 체키!' },
-  { id: 'crimson_victory_cheki', name: '크림슨♥하츠 록 아레나 체키', tag: '대반 기념', color: '#ff2e55', desc: '성수 록 아레나에서 스칼렛과 불꽃 승부를 마친 뒤 찍은 체키!' },
-  { id: 'eclipse_crown_cheki', name: '그랜드 아레나 왕좌 정복 체키', tag: '최종 전설', color: '#9d4edd', desc: 'CH.20 이클립스✦문을 넘어 지하돌 정점에 오른 전설의 왕관 체키!' },
-  { id: 'neka_radar_pass', name: '네카 VIP 백스테이지 패스', tag: '네카 쟁탈전', color: '#ffdf4d', desc: 'ACT 5에서 달빛 미궁 속 네카의 위치를 찾아낸 팀에게 수여된 VIP 패스!' },
-  { id: 'neka_golden_kb', name: '네카 친필 각인 황금 킹블', tag: '네카 한정', color: '#ff9e2c', desc: '시크릿 루프탑에서 네카가 직접 건넨 "NEKA ★ CHUSI" 각인 한정판 킹블!' },
-  { id: 'neka_eternal_cheki', name: '네카×말랑☆스타즈 영원한 단오시 체키', tag: '시즌2 피날레', color: '#ffd83b', desc: 'CH.30 4팀 총력 쟁탈전 끝에 네카가 영원한 오시를 선언하며 남긴 전설의 체키!' }
+  { id: 'first_kingblade', name: '츄시 첫 레몬 킹블', tag: '굿즈', color: '#ffd83b', desc: '배터리 뚜껑에 노랑 스티커를 붙인 추억의 첫 킹블.', equipLabel: '시작 킹블 Lv.2', equipBonus: { startKingbladeLv: 2 } },
+  { id: 'ch1_cheki', name: '홍대 지하 2층 첫 핀체키', tag: '체키', color: '#ffe074', desc: '관객 3명으로 시작해 전원 입덕에 성공한 전설의 첫 라이브 체키!', equipLabel: '입덕 관객 +15%', equipBonus: { fanMult: 1.15 } },
+  { id: 'rain_flyer', name: '빗방울 묻은 손글씨 플라이어', tag: '굿즈', color: '#4de1d6', desc: '홍대 골목에서 루나와 처음 눈을 맞췄던 손글씨 공연 전단지.', equipLabel: '피버 충전 +15%', equipBonus: { feverGainMult: 1.15 } },
+  { id: 'luna_duet_cheki', name: '츄시×루나 투샷 체키', tag: '체키', color: '#4de1d6', desc: '음향 하우링을 무반주로 뚫어낸 뒤 대기실에서 찍은 투샷!', equipLabel: '시작 실드 +1', equipBonus: { startShield: 1 } },
+  { id: 'momo_dance_cheki', name: '모모의 데코 핑크 란체키', tag: '체키', color: '#ff6ba9', desc: '모모가 반짝이 펜으로 하트를 스무 개 그려준 애정 가득 체키.', equipLabel: '전체 화력 +12%', equipBonus: { powerMult: 1.12 } },
+  { id: 'rabi_magic_towel', name: '말랑☆스타즈 슬로건 타올', tag: '굿즈', color: '#b685ff', desc: '네 멤버의 컬러가 이어진 첫 공식 굿즈!', equipLabel: '콜 지속 +25%', equipBonus: { mixDurationMult: 1.25 } },
+  { id: 'soldout_encore_cheki', name: '단독 만석 앙코르 단체 체키', tag: '스페셜 체키', color: '#ff9e2c', desc: '오렌지빛 UO 바다를 등지고 함께 찍은 기적의 단체 체키!', equipLabel: '피버 +1.5초', equipBonus: { feverDurationAdd: 1.5 } },
+  { id: 'endless_star_acrylic', name: '무한 투어 홀로그램 아크릴', tag: '레어 굿즈', color: '#79c5ff', desc: '무한 앙코르 투어 웨이브 3 돌파 한정판 아크릴 스탠드.', equipLabel: '점수 +15%', equipBonus: { scoreMult: 1.15 } },
+  { id: 'new_regime_poster', name: '신체제(新体制) 피로연 포스터', tag: '신체제', color: '#4f8dff', desc: '말랑☆스타즈 신체제 개막 공식 기념 포스터!', equipLabel: '보스 화력 +15%', equipBonus: { bossDmgMult: 1.15 } },
+  { id: 'graduation_bouquet_cheki', name: '눈물의 졸업 라이브 꽃다발 체키', tag: '레전드 체키', color: '#ffd83b', desc: '박수 속에 전당 입성한 졸업 멤버의 마지막 앙코르 꽃다발 체키.', equipLabel: '점수 +18%', equipBonus: { scoreMult: 1.18 } },
+  { id: 'legend_100k_crown', name: '10만점 돌파 레전드 왕관 킹블', tag: '명예 굿즈', color: '#ff8a2b', desc: '10만점의 벽을 넘어선 찐 오타 프로듀서 헌정 황금 왕관 킹블!', equipLabel: '점수 +20% · 화력 +10%', equipBonus: { scoreMult: 1.2, powerMult: 1.1 } },
+  { id: 'neon_victory_cheki', name: '네온☆블레이드 대반 승리 체키', tag: '대반 기념', color: '#00d4ff', desc: '홍대 사이버 결전에서 네온☆블레이드를 꺾은 합동 기념 체키!', equipLabel: '보스 화력 +18%', equipBonus: { bossDmgMult: 1.18 } },
+  { id: 'crimson_victory_cheki', name: '크림슨♥하츠 록 아레나 체키', tag: '대반 기념', color: '#ff2e55', desc: '성수 록 아레나에서 스칼렛과 불꽃 승부를 마친 뒤 찍은 체키!', equipLabel: '시작 피버 +30%', equipBonus: { startFever: 30 } },
+  { id: 'eclipse_crown_cheki', name: '그랜드 아레나 왕좌 정복 체키', tag: '최종 전설', color: '#9d4edd', desc: 'CH.20 이클립스✦문을 넘어 지하돌 정점에 오른 전설의 왕관 체키!', equipLabel: '보스 +25% · 실드 +1', equipBonus: { bossDmgMult: 1.25, startShield: 1 } },
+  { id: 'neka_radar_pass', name: '네카 VIP 백스테이지 패스', tag: '네카 쟁탈전', color: '#ffdf4d', desc: 'ACT 5에서 달빛 미궁 속 네카의 위치를 찾아낸 팀에게 수여된 VIP 패스!', equipLabel: '네카 화력 +35%', equipBonus: { nekaDmgMult: 1.35 } },
+  { id: 'neka_golden_kb', name: '네카 친필 각인 황금 킹블', tag: '네카 한정', color: '#ff9e2c', desc: '시크릿 루프탑에서 네카가 직접 건넨 "NEKA ★ CHUSI" 각인 한정판 킹블!', equipLabel: '화력 +18% · 피버 +25%', equipBonus: { powerMult: 1.18, startFever: 25 } },
+  { id: 'neka_eternal_cheki', name: '네카×말랑☆스타즈 영원한 단오시 체키', tag: '시즌2 피날레', color: '#ffd83b', desc: 'CH.30 4팀 총력 쟁탈전 끝에 네카가 영원한 오시를 선언하며 남긴 전설의 체키!', equipLabel: '점수 +25% · 승부욕 +12%', equipBonus: { scoreMult: 1.25, gritBonus: 0.12 } }
+]);
+
+// Endgame 3-Round Consecutive Rival Boss Rush Configuration!
+export const BOSS_RUSH_ROUNDS = Object.freeze([
+  {
+    round: 1,
+    title: 'BOSS RUSH 1/3 · 네온☆블레이드',
+    venue: '홍대 사이버 아레나 · RUSH 1',
+    theme: { style: 'taiban', bgTop: '#081833', bgBottom: '#153a6e', lane: 'rgba(0,212,255,0.24)', accent: '#00d4ff', neon: '#ffd83b', floorGlow: 'rgba(0,212,255,0.34)' },
+    baseSpeed: 1.3,
+    nekaConfig: { enabled: true, firstDelay: 8, respawnInterval: 16, initialLane: 'left' },
+    spawn: { otakuInterval: 0.66, itemInterval: 2.3, hazardInterval: 2.5, otakuWeights: { oshihen: 24, dd: 20, camera: 18, mix: 16, cheki_whale: 12, uo_fan: 10 }, hazards: ['cable', 'howling'] },
+    boss: { title: 'RUSH 1 · 네온☆블레이드 「레이나」', subtitle: '사이버 쿨(COOL) 보스! 3연전 첫 관문!', kind: 'rival_team', rivalTeamId: 'neon_blade', featuredBoss: 'reina', targetSeconds: 42, difficulty: 1.18 }
+  },
+  {
+    round: 2,
+    title: 'BOSS RUSH 2/3 · 크림슨♥하츠',
+    venue: '성수 록 아레나 · RUSH 2',
+    theme: { style: 'taiban', bgTop: '#330812', bgBottom: '#701224', lane: 'rgba(255,46,85,0.25)', accent: '#ff2e55', neon: '#ffd83b', floorGlow: 'rgba(255,46,85,0.36)' },
+    baseSpeed: 1.36,
+    nekaConfig: { enabled: true, firstDelay: 7, respawnInterval: 15, initialLane: 'right' },
+    spawn: { otakuInterval: 0.62, itemInterval: 2.2, hazardInterval: 2.3, otakuWeights: { oshihen: 24, mix: 20, kogi: 16, uo_fan: 16, camera: 12, cheki_whale: 12 }, hazards: ['cable', 'howling', 'barrier'] },
+    boss: { title: 'RUSH 2 · 크림슨♥하츠 「스칼렛」', subtitle: '화염 록(PASSION) 보스! 멈추지 않는 2연전!', kind: 'rival_team', rivalTeamId: 'crimson_hearts', featuredBoss: 'scarlet', targetSeconds: 46, difficulty: 1.28 }
+  },
+  {
+    round: 3,
+    title: 'BOSS RUSH FINAL · 이클립스✦문',
+    venue: '그랜드 파이널 돔 · RUSH FINAL',
+    theme: { style: 'mainhall', bgTop: '#190830', bgBottom: '#4b1669', lane: 'rgba(255,216,59,0.28)', accent: '#ffd83b', neon: '#9d4edd', floorGlow: 'rgba(255,216,59,0.42)' },
+    baseSpeed: 1.44,
+    nekaConfig: { enabled: true, firstDelay: 5, respawnInterval: 13, initialLane: 'center' },
+    spawn: { otakuInterval: 0.56, itemInterval: 2.1, hazardInterval: 2.1, otakuWeights: { oshihen: 24, overseas: 18, kogi: 18, cheki_whale: 16, uo_fan: 14, mix: 10 }, hazards: ['cable', 'coffee', 'howling', 'barrier'] },
+    boss: { title: 'FINAL RUSH · 이클립스✦문 「세레나」', subtitle: '최후의 보스 러시! 3대 라이벌 제패 & 최단 기록에 도전!', kind: 'rival_team', rivalTeamId: 'eclipse_moon', featuredBoss: 'serena', targetSeconds: 52, difficulty: 1.4 }
+  }
 ]);
 
 // Roguelite In-Stage 3-Choice Encore Skill Cards (offered before Bosses / between Tour Waves!)

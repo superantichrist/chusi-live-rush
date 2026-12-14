@@ -16,7 +16,10 @@ import {
   negotiateRelease,
   negotiateAbsorbFans,
   applyBossDefeatDynamics,
-  getActiveRivalRoster
+  getActiveRivalRoster,
+  levelUpIdol,
+  toggleEquipGood,
+  computeDeckBuffs
 } from '../regime.js';
 import { LiveRushEngine } from '../engine.js';
 
@@ -303,4 +306,75 @@ test('VIP otaku Neka spawns with tracked lane, relocates across zones, is priori
   assert.equal(save.nekaHeart, 78);
   assert.equal(save.nekaLocation, '성수 록 클럽');
   assert.ok(save.clearedChapters.includes(20));
+});
+
+test('Phase 5 & 6: Idol Lv.1-5 growth, 3-slot goods equipment, Climax 3-beat Rhythm Finisher QTE, and 3-round Rival Boss Rush', () => {
+  // 1. Veteran save migration retroactively grants Star Points (SP)
+  const { save } = migrateAndNormalizeSave({
+    version: 3, bestScore: 180000, totalCheki: 25, clearedChapters: [0, 1, 2, 3, 4],
+    foundGoods: ['first_kingblade', 'neka_golden_kb', 'eclipse_crown_cheki', 'neka_eternal_cheki']
+  }, '2026-12-14');
+  assert.ok(save.starPoints >= 500, `expected generous retroactive SP, got ${save.starPoints}`);
+
+  // 2. Level up Chusi to Lv.5 MAX -> unlocks +12% grit & 3 max revives!
+  for (let target = 2; target <= 5; target++) {
+    const up = levelUpIdol(save, 'chusi', '2026-12-14');
+    assert.equal(up.ok, true);
+    assert.equal(up.level, target);
+  }
+  assert.equal(levelUpIdol(save, 'chusi').ok, false, 'cannot exceed Lv.5 MAX');
+
+  // 3. Equip up to 3 goods & verify 4th is rejected until unequipping
+  assert.equal(toggleEquipGood(save, 'neka_golden_kb').ok, true);
+  assert.equal(toggleEquipGood(save, 'eclipse_crown_cheki').ok, true);
+  assert.equal(save.equippedGoods.length, 3);
+  assert.equal(toggleEquipGood(save, 'neka_eternal_cheki').ok, false, 'max 3 equip slots');
+
+  const buffs = computeDeckBuffs(save);
+  assert.ok(buffs.powerMult > 1.5, 'Lv.5 Chusi + golden KB boosts firepower strongly');
+  assert.equal(buffs.maxGritAdd, 1, 'Lv.5 Chusi grants +1 max grit revive');
+  assert.equal(buffs.equipBonus.startKingbladeLv, 2);
+
+  // 4. Start Boss Rush with growth/equip buffs, test Climax 3-Beat Rhythm Call QTE, and clear all 3 rounds!
+  const events = [];
+  const engine = new LiveRushEngine(e => events.push(e));
+  engine.startBossRush(['chusi'], undefined, {
+    scoreMult: buffs.scoreMult,
+    powerMult: buffs.powerMult,
+    equipBonus: buffs.equipBonus,
+    memberLevels: buffs.memberLevels,
+    maxGritAdd: buffs.maxGritAdd,
+    startFever: buffs.startFever
+  });
+  assert.equal(engine.state.kind, 'boss_rush');
+  assert.equal(engine.state.maxGritRevives, 3);
+  assert.equal(engine.state.bossRushRound, 0);
+
+  // Spawn Round 1 boss and trigger Climax Rhythm Finisher QTE
+  engine.spawnBossWave(engine.state.stageConfig.boss);
+  engine.startBossFinisher();
+  assert.equal(engine.state.mode, 'finisher');
+  for (let beat = 0; beat < 3; beat++) {
+    engine.state.finisher.beatProgress = 0.9; // exact PERFECT sweet spot!
+    const res = engine.tapFinisher();
+    assert.equal(res.grade, 'PERFECT');
+  }
+  assert.equal(engine.state.finisherPerfects, 3);
+  assert.equal(engine.state.finisherBonusRecruit, 15);
+  // After Round 1 boss clears, Boss Rush advances to Round 2 and offers Encore Skill!
+  assert.equal(engine.state.bossRushRound, 1);
+  assert.equal(engine.state.mode, 'skill');
+  engine.chooseEncoreSkill(engine.state.skillChoices[0].id);
+  assert.equal(engine.state.mode, 'play');
+
+  // Clear Round 2 -> Round 3 -> Full Boss Rush Clear!
+  engine.onBossCleared();
+  assert.equal(engine.state.bossRushRound, 2);
+  engine.chooseEncoreSkill(engine.state.skillChoices[0].id);
+  engine.state.bossRushTotalTime = 118.4;
+  engine.onBossCleared();
+  assert.equal(engine.state.mode, 'clear');
+  const clearEv = events.find(e => e.type === 'stage_clear' && e.kind === 'boss_rush');
+  assert.ok(clearEv, 'Boss Rush emits stage_clear on Round 3 victory');
+  assert.equal(clearEv.bossRushTime, 118.4);
 });

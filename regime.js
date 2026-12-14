@@ -8,6 +8,8 @@ import {
   OTAKU_IDS,
   ITEM_IDS,
   GOODS_COLLECTION,
+  IDOL_LEVEL_MAX,
+  IDOL_LEVEL_COSTS,
   CHAPTERS,
   evaluateSynergies,
   deckAdvantageAgainst
@@ -22,6 +24,7 @@ export function defaultMemberStates() {
     const isRival = RIVAL_IDOL_IDS.includes(id);
     states[id] = {
       status: id === 'chusi' ? 'active' : isRival ? 'rival' : 'locked',
+      level: 1,
       appearances: 0,
       comebackRuns: 0,
       graduatedOnce: false,
@@ -85,7 +88,13 @@ export function defaultSave() {
       enabled: true,
       nickname: '',
       roomCode: 'GLOBAL'
-    }
+    },
+    // v7.0 Phase 6 Growth, 3-Slot Goods Equip & Boss Rush records
+    starPoints: 60,
+    equippedGoods: ['first_kingblade'],
+    bestBossRushTime: null,
+    bestBossRushScore: 0,
+    bossRushClears: 0
   };
 }
 
@@ -134,6 +143,7 @@ export function migrateAndNormalizeSave(raw, todayKey = localDateKey()) {
     if (src && validStatuses.includes(src.status)) {
       states[id] = {
         status: id === 'chusi' ? 'active' : src.status,
+        level: Number.isFinite(src.level) ? Math.max(1, Math.min(IDOL_LEVEL_MAX, Math.floor(src.level))) : 1,
         appearances: Math.max(0, Math.floor(Number(src.appearances) || 0)),
         comebackRuns: Math.max(0, Math.floor(Number(src.comebackRuns) || 0)),
         graduatedOnce: Boolean(src.graduatedOnce || src.status === 'graduated'),
@@ -183,6 +193,20 @@ export function migrateAndNormalizeSave(raw, todayKey = localDateKey()) {
     if (typeof raw.relay.nickname === 'string') base.relay.nickname = raw.relay.nickname.slice(0, 14);
     if (typeof raw.relay.roomCode === 'string' && raw.relay.roomCode.trim()) base.relay.roomCode = raw.relay.roomCode.slice(0, 16);
   }
+  if (Number.isFinite(raw.starPoints)) {
+    base.starPoints = Math.max(0, Math.floor(raw.starPoints));
+  } else {
+    // Retroactively reward existing veteran players with Star Points for Idol Growth!
+    base.starPoints = Math.max(60, Math.floor(base.bestScore / 450) + base.totalCheki * 8 + base.clearedChapters.length * 14);
+  }
+  if (Array.isArray(raw.equippedGoods)) {
+    base.equippedGoods = [...new Set(raw.equippedGoods.filter(id => base.foundGoods.includes(id)))].slice(0, 3);
+  } else {
+    base.equippedGoods = base.foundGoods.includes('first_kingblade') ? ['first_kingblade'] : [];
+  }
+  if (Number.isFinite(raw.bestBossRushTime) && raw.bestBossRushTime > 0) base.bestBossRushTime = Number(raw.bestBossRushTime.toFixed(1));
+  if (Number.isFinite(raw.bestBossRushScore)) base.bestBossRushScore = Math.max(0, Math.floor(raw.bestBossRushScore));
+  if (Number.isFinite(raw.bossRushClears)) base.bossRushClears = Math.max(0, Math.floor(raw.bossRushClears));
 
   let migratedFromV1 = false;
   let migratedToV3 = false;
@@ -246,13 +270,103 @@ export function pushRegimeLog(save, badge, text, dateKey = localDateKey()) {
   if (save.regimeHistory.length > 30) save.regimeHistory.length = 30;
 }
 
+export function idolLevelUpCost(currentLevel = 1) {
+  const lv = Math.max(1, Math.floor(Number(currentLevel) || 1));
+  if (lv >= IDOL_LEVEL_MAX) return null;
+  return IDOL_LEVEL_COSTS[lv + 1] || 999;
+}
+
+export function levelUpIdol(save, idolId, dateKey = localDateKey()) {
+  const idol = IDOLS[idolId];
+  const st = save.memberStates?.[idolId];
+  if (!idol || !st) return { ok: false, reason: '존재하지 않는 멤버입니다.' };
+  const lv = Math.max(1, st.level || 1);
+  const cost = idolLevelUpCost(lv);
+  if (cost === null) return { ok: false, reason: `${idol.name}은(는) 이미 MAX 레벨(Lv.${IDOL_LEVEL_MAX})이에요!` };
+  if ((save.starPoints || 0) < cost) {
+    return { ok: false, reason: `스타 포인트(⭐)가 부족해요! (필요 ${cost} SP / 보유 ${save.starPoints || 0} SP)` };
+  }
+  save.starPoints -= cost;
+  st.level = lv + 1;
+  const msg = `${idol.name} Lv.${st.level} 각성 완료! (화력 +12% · 점수 +8%${st.level === 3 || st.level === 5 ? ' · 고유 스킬 강화!!' : ''})`;
+  pushRegimeLog(save, `Lv.${st.level} 육성`, msg, dateKey);
+  return { ok: true, level: st.level, cost, message: msg };
+}
+
+export function toggleEquipGood(save, goodsId) {
+  if (!save.foundGoods?.includes(goodsId)) return { ok: false, reason: '아직 획득하지 않은 굿즈/체키입니다.' };
+  if (!Array.isArray(save.equippedGoods)) save.equippedGoods = [];
+  const g = GOODS_COLLECTION.find(x => x.id === goodsId);
+  if (!g) return { ok: false, reason: '알 수 없는 굿즈입니다.' };
+
+  if (save.equippedGoods.includes(goodsId)) {
+    save.equippedGoods = save.equippedGoods.filter(id => id !== goodsId);
+    return { ok: true, equipped: false, message: `${g.name} 장착 해제!` };
+  }
+  if (save.equippedGoods.length >= 3) {
+    return { ok: false, reason: '굿즈 장비 슬롯(최대 3칸)이 가득 찼어요! 기존 굿즈를 먼저 해제해 주세요.' };
+  }
+  save.equippedGoods.push(goodsId);
+  return { ok: true, equipped: true, message: `${g.name} 장착 완료! (${g.equipLabel})` };
+}
+
 export function computeDeckBuffs(save) {
   const synergies = evaluateSynergies(save.selectedSquad);
   const graduatedCount = IDOL_IDS.filter(id => id !== 'chusi' && save.memberStates[id]?.graduatedOnce).length;
   const legacyMult = 1 + graduatedCount * 0.08;
   const comebackMembers = save.selectedSquad.filter(id => (save.memberStates[id]?.comebackRuns || 0) > 0);
   const comebackMult = comebackMembers.length > 0 ? 1.25 : 1;
-  const startFever = save.releaseBoostReady ? 50 : 0;
+
+  // Squad Idol Level bonuses (Lv.1..5)
+  let levelPowerMult = 1;
+  let levelScoreMult = 1;
+  let gritBonus = 0;
+  let maxGritAdd = 0;
+  const memberLevels = {};
+  for (const id of save.selectedSquad) {
+    const lv = Math.max(1, save.memberStates?.[id]?.level || 1);
+    memberLevels[id] = lv;
+    levelPowerMult += (lv - 1) * 0.12;
+    levelScoreMult += (lv - 1) * 0.08;
+    if (id === 'chusi') {
+      if (lv >= 3) gritBonus += 0.12;
+      if (lv >= 5) maxGritAdd += 1;
+    }
+  }
+
+  // 3-Slot Equipped Goods bonuses!
+  const equipBonus = {
+    scoreMult: 1,
+    powerMult: 1,
+    bossDmgMult: 1,
+    feverGainMult: 1,
+    feverDurationAdd: 0,
+    mixDurationMult: 1,
+    fanMult: 1,
+    startKingbladeLv: 1,
+    startFever: save.releaseBoostReady ? 50 : 0,
+    startShield: 0,
+    nekaDmgMult: 1,
+    gritBonus
+  };
+
+  for (const gid of (save.equippedGoods || []).slice(0, 3)) {
+    const g = GOODS_COLLECTION.find(x => x.id === gid);
+    const b = g?.equipBonus;
+    if (!b) continue;
+    if (b.scoreMult) equipBonus.scoreMult *= b.scoreMult;
+    if (b.powerMult) equipBonus.powerMult *= b.powerMult;
+    if (b.bossDmgMult) equipBonus.bossDmgMult *= b.bossDmgMult;
+    if (b.feverGainMult) equipBonus.feverGainMult *= b.feverGainMult;
+    if (b.feverDurationAdd) equipBonus.feverDurationAdd += b.feverDurationAdd;
+    if (b.mixDurationMult) equipBonus.mixDurationMult *= b.mixDurationMult;
+    if (b.fanMult) equipBonus.fanMult *= b.fanMult;
+    if (b.startKingbladeLv) equipBonus.startKingbladeLv = Math.max(equipBonus.startKingbladeLv, b.startKingbladeLv);
+    if (b.startFever) equipBonus.startFever = Math.min(100, equipBonus.startFever + b.startFever);
+    if (b.startShield) equipBonus.startShield += b.startShield;
+    if (b.nekaDmgMult) equipBonus.nekaDmgMult *= b.nekaDmgMult;
+    if (b.gritBonus) equipBonus.gritBonus += b.gritBonus;
+  }
 
   return {
     synergies,
@@ -260,8 +374,14 @@ export function computeDeckBuffs(save) {
     legacyMult,
     comebackMembers,
     comebackMult,
-    scoreMult: Number((legacyMult * comebackMult).toFixed(3)),
-    startFever
+    memberLevels,
+    levelPowerMult: Number(levelPowerMult.toFixed(3)),
+    levelScoreMult: Number(levelScoreMult.toFixed(3)),
+    equipBonus,
+    maxGritAdd,
+    scoreMult: Number((legacyMult * comebackMult * levelScoreMult * equipBonus.scoreMult).toFixed(3)),
+    powerMult: Number((levelPowerMult * equipBonus.powerMult).toFixed(3)),
+    startFever: equipBonus.startFever
   };
 }
 
