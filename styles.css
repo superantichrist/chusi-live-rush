@@ -582,6 +582,158 @@ body {
   box-shadow: 0 0 14px rgba(77, 225, 214, 0.45);
 }
 
+.skill-mini-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.skill-mini-badge {
+  font-size: 10px;
+  font-weight: 900;
+  color: #fff;
+  background: rgba(24, 14, 48, 0.86);
+  border: 1px solid rgba(255, 216, 59, 0.55);
+  padding: 2px 6px;
+  border-radius: 999px;
+}
+
+/* 3-Choice Encore Skill Picker Overlay */
+.skill-screen {
+  justify-content: center;
+  align-items: center;
+  padding: 20px 16px;
+  background: radial-gradient(circle at center, rgba(38, 16, 74, 0.88), rgba(10, 5, 22, 0.94));
+  backdrop-filter: blur(10px);
+  z-index: 22;
+}
+
+.skill-panel {
+  width: 100%;
+  max-width: 396px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  text-align: center;
+}
+
+.skill-panel h2 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 900;
+  color: #fff;
+  text-shadow: 0 4px 16px rgba(255, 216, 59, 0.35);
+}
+
+.skill-card-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.skill-choice-card {
+  width: 100%;
+  text-align: left;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 13px 14px;
+  border-radius: 18px;
+  border: 1.8px solid rgba(255, 255, 255, 0.22);
+  background: linear-gradient(135deg, rgba(36, 20, 68, 0.94), rgba(20, 11, 42, 0.95));
+  color: #fff;
+  font-family: inherit;
+  cursor: pointer;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
+  transition: transform 0.14s ease, border-color 0.14s ease;
+}
+
+.skill-choice-card:active {
+  transform: scale(0.96);
+}
+
+.skill-choice-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.1);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24px;
+  flex-shrink: 0;
+}
+
+.skill-choice-info strong {
+  display: block;
+  font-size: 14.5px;
+  font-weight: 900;
+}
+
+.skill-choice-info small {
+  display: block;
+  margin-top: 3px;
+  font-size: 11.5px;
+  color: var(--text-dim);
+  line-height: 1.38;
+}
+
+/* Holographic Result Rank Stamp */
+.result-hero-row {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 14px;
+}
+
+.rank-stamp {
+  width: 78px;
+  height: 78px;
+  border-radius: 20px;
+  border: 3px solid #ffe875;
+  background: linear-gradient(135deg, #ffdf4d 0%, #ff6ba9 55%, #7c3aed 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 0 28px rgba(255, 216, 59, 0.65), inset 0 2px 0 rgba(255, 255, 255, 0.65);
+  transform: rotate(-8deg);
+  animation: rankSlam 0.36s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.rank-stamp strong {
+  font-size: 32px;
+  line-height: 1;
+  font-weight: 900;
+  color: #fff;
+  text-shadow: 0 3px 10px rgba(20, 6, 40, 0.7);
+}
+
+.rank-stamp small {
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  color: #fff9d6;
+}
+
+.rank-stamp.rank-a {
+  background: linear-gradient(135deg, #4de1d6, #38bdf8);
+  border-color: #ccfffb;
+}
+
+.rank-stamp.rank-b {
+  background: linear-gradient(135deg, #b685ff, #6366f1);
+  border-color: #e9ddff;
+}
+
+@keyframes rankSlam {
+  0% { opacity: 0; transform: scale(2.1) rotate(-22deg); }
+  70% { opacity: 1; transform: scale(0.92) rotate(-6deg); }
+  100% { opacity: 1; transform: scale(1) rotate(-8deg); }
+}
+
 .boss-hud {
   display: flex;
   flex-direction: column;

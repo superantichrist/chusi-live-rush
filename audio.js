@@ -12,6 +12,9 @@
   let beatTimer = null;
   let beatStep = 0;
   let beatFast = false;
+  let bgmTheme = 'live'; // live | boss_cyber | boss_rock | boss_eclipse
+  let lastBeatTimeMs = performance.now();
+  let currentStepMs = 152;
 
   const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
   const rand = (min, max) => min + Math.random() * (max - min);
@@ -216,50 +219,124 @@
       [523.25, 659.25, 783.99, 1046.5, 987.77, 1046.5].forEach((f, i) => {
         tone({ delay: i * 0.085, duration: 0.24, freq: f, type: 'triangle', level: 0.11 });
       });
+      return;
+    }
+
+    if (name === 'skill') {
+      [659.25, 880, 1046.5, 1318.5].forEach((f, i) => {
+        tone({ delay: i * 0.036, duration: 0.2, freq: f, type: 'sine', level: 0.1 });
+      });
+      return;
+    }
+
+    if (name === 'rank') {
+      noise({ duration: 0.045, level: 0.24, type: 'lowpass', freq: 950 });
+      tone({ duration: 0.22, freq: 180, endFreq: 70, type: 'triangle', level: 0.14 });
+      [523.25, 783.99, 1046.5, 1567.98].forEach((f, i) => {
+        tone({ delay: 0.05 + i * 0.04, duration: 0.3, freq: f, type: 'triangle', level: 0.095 });
+      });
     }
   }
 
-  // Cheerful lightweight idol live beat loop
-  const BASS_SEQ = [130.81, 130.81, 164.81, 164.81, 174.61, 174.61, 196.0, 196.0];
-  const MELO_SEQ = [523.25, 0, 659.25, 783.99, 659.25, 0, 880, 783.99, 698.46, 0, 659.25, 587.33, 523.25, 587.33, 659.25, 0];
+  // 4-Theme Procedural Idol Live & Rival Boss BGM Engine with Live Beat-Sync Clock!
+  const BGM_TRACKS = {
+    live: {
+      stepMs: 148,
+      fastMs: 122,
+      bass: [130.81, 130.81, 164.81, 164.81, 174.61, 174.61, 196.0, 196.0],
+      melo: [523.25, 0, 659.25, 783.99, 659.25, 0, 880, 783.99, 698.46, 0, 659.25, 587.33, 523.25, 587.33, 659.25, 0],
+      leadType: 'sine',
+      bassType: 'triangle'
+    },
+    boss_cyber: {
+      stepMs: 132,
+      fastMs: 112,
+      bass: [110.0, 110.0, 130.81, 146.83, 110.0, 110.0, 164.81, 146.83],
+      melo: [440, 523.25, 659.25, 880, 659.25, 523.25, 783.99, 659.25, 587.33, 659.25, 783.99, 1046.5, 880, 783.99, 659.25, 523.25],
+      leadType: 'sawtooth',
+      bassType: 'sawtooth'
+    },
+    boss_rock: {
+      stepMs: 128,
+      fastMs: 110,
+      bass: [98.0, 98.0, 116.54, 130.81, 146.83, 146.83, 130.81, 116.54],
+      melo: [392, 0, 466.16, 587.33, 523.25, 0, 466.16, 392, 587.33, 698.46, 622.25, 587.33, 523.25, 587.33, 783.99, 0],
+      leadType: 'square',
+      bassType: 'sawtooth'
+    },
+    boss_eclipse: {
+      stepMs: 140,
+      fastMs: 118,
+      bass: [123.47, 123.47, 110.0, 110.0, 98.0, 98.0, 110.0, 123.47],
+      melo: [493.88, 587.33, 739.99, 0, 987.77, 880, 739.99, 587.33, 659.25, 739.99, 880, 0, 987.77, 1174.66, 987.77, 739.99],
+      leadType: 'triangle',
+      bassType: 'triangle'
+    }
+  };
 
   function tickBeat() {
+    const track = BGM_TRACKS[bgmTheme] || BGM_TRACKS.live;
+    currentStepMs = beatFast ? track.fastMs : track.stepMs;
+    if (beatStep % 4 === 0) lastBeatTimeMs = performance.now();
+
     if (ready() && bgmEnabled) {
       const step = beatStep % 16;
-      // Soft kick on 0, 4, 8, 12
+      // Punchy kick on quarter beats
       if (step % 4 === 0) {
-        tone({ duration: 0.09, freq: 120, endFreq: 48, type: 'sine', level: 0.08 });
+        tone({ duration: 0.095, freq: 128, endFreq: 46, type: 'sine', level: bgmTheme === 'live' ? 0.08 : 0.105 });
+      }
+      // Snare / idol hand-clap on 4 and 12
+      if (step === 4 || step === 12) {
+        noise({ duration: 0.055, level: 0.06, type: 'bandpass', freq: 1750, q: 1.2 });
       }
       // Crisp hi-hat on off-beats
       if (step % 2 === 1) {
-        noise({ duration: 0.025, level: 0.032, type: 'highpass', freq: 5200, q: 1.5 });
+        noise({ duration: 0.024, level: 0.032, type: 'highpass', freq: 5400, q: 1.5 });
       }
-      // Idol synth bass
+      // Driving synth bass
       if (step % 2 === 0) {
-        const bf = BASS_SEQ[(step / 2) % BASS_SEQ.length];
-        tone({ duration: 0.13, freq: bf, type: 'triangle', level: 0.045 });
+        const bf = track.bass[(step / 2) % track.bass.length];
+        tone({ duration: 0.12, freq: bf, type: track.bassType, level: track.bassType === 'sawtooth' ? 0.036 : 0.05 });
       }
-      // Sparkling lead note
-      const mf = MELO_SEQ[step];
+      // Lead melody (shifts up bright octave/major lift during Fever/UO!)
+      const mf = track.melo[step];
       if (mf > 0) {
-        tone({ duration: 0.12, freq: beatFast ? mf * 1.122 : mf, type: 'sine', level: 0.038 });
+        const f = beatFast ? mf * 1.122 : mf;
+        tone({ duration: 0.115, freq: f, type: track.leadType, level: track.leadType === 'sine' ? 0.042 : 0.028 });
+        if (beatFast && step % 4 === 0) {
+          tone({ duration: 0.14, freq: f * 1.5, type: 'sine', level: 0.022 });
+        }
       }
       beatStep++;
     }
     if (beatTimer !== null) {
-      beatTimer = setTimeout(tickBeat, beatFast ? 128 : 162);
+      beatTimer = setTimeout(tickBeat, currentStepMs);
     }
   }
 
-  function startBgm(fast = false) {
+  function startBgm(fast = false, theme = null) {
     beatFast = Boolean(fast);
+    if (theme && BGM_TRACKS[theme]) bgmTheme = theme;
     if (beatTimer !== null) return;
     beatStep = 0;
-    beatTimer = setTimeout(tickBeat, 120);
+    lastBeatTimeMs = performance.now();
+    beatTimer = setTimeout(tickBeat, 100);
   }
 
   function setBgmFast(fast) {
     beatFast = Boolean(fast);
+  }
+
+  function setBgmTheme(theme) {
+    bgmTheme = BGM_TRACKS[theme] ? theme : 'live';
+  }
+
+  function getBeatPulse() {
+    // Returns smooth 1 -> 0 decay synced to exact quarter-beat clock!
+    const beatMs = Math.max(200, currentStepMs * 4);
+    const elapsed = (performance.now() - lastBeatTimeMs) % beatMs;
+    const t = Math.max(0, Math.min(1, elapsed / beatMs));
+    return Math.pow(1 - t, 2.2);
   }
 
   function stopBgm() {
@@ -274,6 +351,8 @@
     cue,
     startBgm,
     setBgmFast,
+    setBgmTheme,
+    getBeatPulse,
     stopBgm,
     setMuted(v) {
       muted = Boolean(v);

@@ -9,6 +9,7 @@ import {
   CHAPTERS,
   CHEKI_POSES,
   AFFINITIES,
+  ENCORE_SKILLS,
   evaluateSynergies,
   affinityMultiplier,
   deckAdvantageAgainst
@@ -160,6 +161,9 @@ export class LiveRushEngine {
       heatTier: 0,
       hitstopTimer: 0,
       cutIn: null,
+      activeSkills: [],
+      skillChoices: [],
+      skillOfferedForStage: false,
       fireTimer: 0,
       otakuTimer: 0.6,
       itemTimer: 2.2,
@@ -225,6 +229,53 @@ export class LiveRushEngine {
 
   hasMember(id) {
     return this.state.squad.includes(id) || this.state.tourGuestId === id;
+  }
+
+  hasSkill(id) {
+    return this.state.activeSkills.includes(id);
+  }
+
+  offerEncoreSkills() {
+    const s = this.state;
+    const pool = ENCORE_SKILLS.filter(sk => !s.activeSkills.includes(sk.id));
+    if (!pool.length) return false;
+    const shuffled = [...pool].sort(() => this.rand() - 0.5);
+    const choices = shuffled.slice(0, Math.min(3, shuffled.length));
+    s.skillOfferedForStage = true;
+    s.skillChoices = choices;
+    s.mode = 'skill';
+    s.moveLeft = false;
+    s.moveRight = false;
+    s.moveUp = false;
+    s.moveDown = false;
+    this.emit({ type: 'skill_offer', choices });
+    return true;
+  }
+
+  chooseEncoreSkill(skillId) {
+    const s = this.state;
+    if (s.mode !== 'skill') return null;
+    const picked = s.skillChoices.find(c => c.id === skillId) || s.skillChoices[0];
+    if (!picked) {
+      s.mode = 'play';
+      return null;
+    }
+    if (!s.activeSkills.includes(picked.id)) {
+      s.activeSkills.push(picked.id);
+    }
+    if (picked.id === 'shield_nova') {
+      s.shield = Math.min(3, s.shield + 1);
+    } else if (picked.id === 'encore_heal') {
+      s.maxHp = Math.min(5, s.maxHp + 1);
+      s.hp = Math.min(s.maxHp, s.hp + 1);
+    }
+    s.skillChoices = [];
+    s.mode = 'play';
+    s.invulnTimer = Math.max(s.invulnTimer, 0.9);
+    this.showBanner(`${picked.icon} ${picked.name} 장착!!`, picked.desc, picked.color, 2.1);
+    this.addPopup(s.playerX, s.playerY - 56, `${picked.icon} ${picked.name}!`, picked.color, 17);
+    this.emit({ type: 'skill_chosen', skill: picked });
+    return picked;
   }
 
   // Dynamically estimates current player DPS so rival bosses ALWAYS deliver an exciting ~50-60s challenge!
@@ -628,7 +679,7 @@ export class LiveRushEngine {
     } else {
       s.fever = 0;
       const isUnit = totalCount >= 2;
-      s.feverTimer = (isUnit ? 4.8 : 4.0) + (s.regimeBonus.feverDurationAdd || 0);
+      s.feverTimer = (isUnit ? 4.8 : 4.0) + (s.regimeBonus.feverDurationAdd || 0) + (this.hasSkill('fever_turbo') ? 1.5 : 0);
       const label = isUnit ? `유닛곡 센터 피버! (${totalCount}인 합체)` : '츄시 레몬 피버 타임!!';
       const sub = isUnit ? `점수 ×${totalCount >= 4 ? 3 : 2} · 전 객석 하트 웨이브!` : '점수 ×2 · 초고속 레스 난사!';
       const cutId = isUnit && s.squad[1] ? s.squad[1] : 'chusi';
@@ -699,7 +750,9 @@ export class LiveRushEngine {
           chekiCount: s.chekiCount, chekiSnaps: s.chekiSnaps, chekiBonusScore: s.chekiBonusScore,
           rivalTeamId: s.rivalTeamId, rivalFeaturedBoss: s.rivalFeaturedBoss,
           audienceShare: Math.round(s.audienceShare),
-          nekaWins: s.nekaWins, nekaLost: s.nekaLost
+          nekaWins: s.nekaWins, nekaLost: s.nekaLost,
+          grazeCount: s.grazeCount, hp: s.hp, maxHp: s.maxHp,
+          activeSkills: [...s.activeSkills]
         });
       }
       return;
@@ -880,8 +933,11 @@ export class LiveRushEngine {
       this.fireRes();
     }
 
-    // Boss Spawn check
+    // Boss Spawn check + pre-boss Roguelite 3-Choice Encore Skill Card offer!
     const cfg = s.stageConfig;
+    if (!s.bossActive && !s.bossDefeated && !s.skillOfferedForStage && s.stageTime >= cfg.duration * 0.62 && cfg.duration >= 12) {
+      if (this.offerEncoreSkills()) return;
+    }
     const bossReady = !s.bossActive && !s.bossDefeated && s.stageTime >= cfg.duration;
     if (bossReady) {
       if (cfg.boss) this.spawnBossWave(cfg.boss);
@@ -1007,43 +1063,82 @@ export class LiveRushEngine {
     s.rivalPatternStep++;
     const teamColor = RIVAL_TEAMS[s.rivalTeamId]?.color || '#e838b5';
     const spdBase = (210 + s.bossPhase * 24) * Math.min(1.25, s.bossDifficulty);
+    const teamStyle = s.rivalTeamId === 'neon_blade' ? 'cyber' : s.rivalTeamId === 'crimson_hearts' ? 'flame' : 'moon';
 
-    const spawnWave = (x, y, vx, speed, width = 62) => {
+    const spawnWave = (x, y, vx, speed, width = 62, extra = {}) => {
       s.hazards.push({
         id: this.nextId++, type: 'rival_wave',
-        x: clamp(x, 40, STAGE_W - 40), y, vx, width, height: 22,
-        speed, color: teamColor, destroyed: false, pulse: 0
+        style: extra.style || teamStyle,
+        curveSpin: extra.curveSpin || 0,
+        x: clamp(x, 36, STAGE_W - 36), y, vx, width, height: 22,
+        speed, color: extra.color || teamColor, destroyed: false, pulse: 0
       });
     };
 
-    if (s.bossPhase === 1) {
-      // Phase 1: Aimed charm wave + flanking wave
-      const aimVx = clamp((s.playerX - b.x) * 0.45, -110, 110);
-      spawnWave(b.x, b.y + 24, aimVx, spdBase, 64);
-      if (s.rivalPatternStep % 2 === 0) {
-        spawnWave(b.x, b.y + 24, aimVx > 0 ? -75 : 75, spdBase * 0.92, 56);
+    // Signature per-rival-team bullet patterns!
+    if (s.rivalTeamId === 'neon_blade') {
+      // NEON BLADE (COOL): Precision Cyber X-Cross Laser Grid & Fast Aimed Shards
+      const aimVx = clamp((s.playerX - b.x) * 0.55, -135, 135);
+      if (s.bossPhase === 1) {
+        spawnWave(b.x, b.y + 24, aimVx, spdBase * 1.06, 54);
+        spawnWave(b.x, b.y + 24, -aimVx * 0.65, spdBase * 0.96, 50);
+      } else if (s.bossPhase === 2) {
+        [-120, 0, 120].forEach(vx => spawnWave(b.x, b.y + 24, vx, spdBase * 1.05, 52));
+        if (s.rivalPatternStep % 3 === 0) {
+          this.spawnBossTelegraphBeam(s.playerX, '#00d4ff', 54);
+        }
+      } else {
+        // Phase 3 Cyber Grid: twin parallel beams + crisp cross shards!
+        if (s.rivalPatternStep % 2 === 0) {
+          this.spawnBossTelegraphBeam(clamp(s.playerX - 68, 56, STAGE_W - 56), '#00d4ff', 48);
+          this.spawnBossTelegraphBeam(clamp(s.playerX + 68, 56, STAGE_W - 56), '#6366f1', 48);
+        }
+        [-135, -45, 45, 135].forEach(vx => spawnWave(b.x, b.y + 24, vx, spdBase * 1.1, 48));
       }
-    } else if (s.bossPhase === 2) {
-      // Phase 2: 3-way fan charm spread + periodic telegraphed Encore Spotlight Beam!
-      const fanVxs = [-95, 0, 95];
-      fanVxs.forEach(vx => spawnWave(b.x, b.y + 24, vx, spdBase, 56));
-      if (s.rivalPatternStep % 3 === 0) {
-        this.spawnBossTelegraphBeam(s.playerX, teamColor, 58);
+    } else if (s.rivalTeamId === 'crimson_hearts') {
+      // CRIMSON HEARTS (PASSION): Expanding Radial Guitar-Chord Fire Burst + Sweeping Rock Beam
+      if (s.bossPhase === 1) {
+        [-80, 0, 80].forEach(vx => spawnWave(b.x, b.y + 24, vx, spdBase * 0.98, 58));
+      } else if (s.bossPhase === 2) {
+        [-130, -65, 0, 65, 130].forEach((vx, idx) => {
+          spawnWave(b.x, b.y + 24, vx, spdBase * (idx % 2 === 0 ? 1.04 : 0.9), 52);
+        });
+        if (s.rivalPatternStep % 3 === 0) {
+          this.spawnBossTelegraphBeam(s.playerX, '#ff2e55', 62);
+        }
+      } else {
+        // Phase 3 Rock Riff: alternating flame wall + heavy center blaze!
+        if (s.rivalPatternStep % 2 === 0) {
+          const safeLane = s.rivalPatternStep % 4 === 0 ? 1 : 2;
+          [68, 162, 258, 352].forEach((lx, idx) => {
+            if (idx !== safeLane) spawnWave(lx, b.y + 22, 0, spdBase * 1.08, 62);
+          });
+        } else {
+          [-145, -72, 0, 72, 145].forEach(vx => spawnWave(b.x, b.y + 24, vx, spdBase * 1.06, 50));
+          this.spawnBossTelegraphBeam(s.playerX, '#ff8a2b', 60);
+        }
       }
     } else {
-      // Phase 3: Alternating 3-lane wall OR fast twin barrage + telegraphed Encore Beam!
-      if (s.rivalPatternStep % 2 === 0) {
-        const safeLane = s.rivalPatternStep % 4 === 0 ? 1 : 2;
-        const laneXs = [68, 162, 258, 352];
-        laneXs.forEach((lx, idx) => {
-          if (idx !== safeLane) spawnWave(lx, b.y + 22, 0, spdBase * 1.05, 62);
+      // ECLIPSE MOON (MYSTIC): Curving Crescent Moonlight Mandala Spirals + Moon-Pillar Beams
+      const spinDir = s.rivalPatternStep % 2 === 0 ? 1 : -1;
+      if (s.bossPhase === 1) {
+        spawnWave(b.x - 16, b.y + 24, -70 * spinDir, spdBase * 0.96, 56, { curveSpin: 95 * spinDir });
+        spawnWave(b.x + 16, b.y + 24, 70 * spinDir, spdBase * 0.96, 56, { curveSpin: -95 * spinDir });
+      } else if (s.bossPhase === 2) {
+        [-115, 0, 115].forEach((vx, i) => {
+          spawnWave(b.x, b.y + 24, vx, spdBase * 0.98, 54, { curveSpin: (i - 1) * -75 * spinDir });
         });
-      } else {
-        const aimVx = clamp((s.playerX - b.x) * 0.55, -125, 125);
-        spawnWave(b.x - 18, b.y + 24, aimVx - 45, spdBase * 1.12, 54);
-        spawnWave(b.x + 18, b.y + 24, aimVx + 45, spdBase * 1.12, 54);
         if (s.rivalPatternStep % 3 === 0) {
-          this.spawnBossTelegraphBeam(s.playerX, '#ff2e88', 62);
+          this.spawnBossTelegraphBeam(s.playerX, '#9d4edd', 60);
+        }
+      } else {
+        // Phase 3 Moonlight Mandala: curving 4-arc spiral + twin moon pillars!
+        [-130, -45, 45, 130].forEach(vx => {
+          spawnWave(b.x, b.y + 24, vx, spdBase * 1.02, 52, { curveSpin: 110 * spinDir });
+        });
+        if (s.rivalPatternStep % 3 === 0) {
+          this.spawnBossTelegraphBeam(s.playerX, '#9d4edd', 58);
+          this.spawnBossTelegraphBeam(STAGE_W - s.playerX, '#2ec4b6', 54);
         }
       }
     }
@@ -1128,13 +1223,23 @@ export class LiveRushEngine {
       s.audienceShare = clamp(s.audienceShare + 2, 0, 100);
     }
     this.addPopup(gx, gy - 14, isBeam ? `⚡ JUST DODGE! +${pts}` : `⚡ GRAZE! +${pts}`, '#38bdf8', 14);
+    if (this.hasSkill('graze_counter')) {
+      for (const offset of [-140, 0, 140]) {
+        s.bullets.push({
+          id: this.nextId++, x: s.playerX, y: s.playerY - 26, prevX: s.playerX, prevY: s.playerY - 26,
+          vx: offset, vy: -760, color: '#38bdf8', idolId: 'chusi', affinity: 'pop',
+          power: 1.8 * s.regimeBonus.powerMult, radius: 10, pierce: 1, hitIds: new Set(),
+          crit: false, homing: true, frontHot: true, alive: true
+        });
+      }
+    }
     this.emit({ type: 'graze', x: gx, y: gy, points: pts, isBeam });
   }
 
   fireRes() {
     const s = this.state;
     const isBurst = s.uoTimer > 0 || s.feverTimer > 0;
-    const frontMult = s.frontRowHot ? 1.25 : 1;
+    const frontMult = s.frontRowHot ? (this.hasSkill('frontrow_overdrive') ? 1.75 : 1.25) : 1;
     const heatMult = 1 + (s.heatTier || 0) * 0.08;
     const mainColor = s.uoTimer > 0 ? '#ff8c1a' : s.frontRowHot ? '#4de1d6' : s.kingbladeLv >= 4 ? '#ffeb55' : '#ffd83b';
     const power = (s.uoTimer > 0 || s.feverTimer > 0 ? 1.5 : 1) * (s.kingbladeLv >= 4 ? 1.25 : 1) * frontMult * heatMult * s.regimeBonus.powerMult;
@@ -1147,6 +1252,7 @@ export class LiveRushEngine {
         pierce: opts.pierce || 0,
         hitIds: opts.pierce ? new Set() : null,
         crit: Boolean(opts.crit),
+        homing: Boolean(opts.homing),
         frontHot: s.frontRowHot,
         alive: true
       });
@@ -1194,6 +1300,15 @@ export class LiveRushEngine {
       } else {
         spawnBullet(pos.x, pos.y - 24, (pos.x - s.playerX) * 0.7, -690, idol.color, pos.id, { big: isBurst });
       }
+    }
+
+    // Active Encore Skill weapon add-ons!
+    if (this.hasSkill('homing_hearts')) {
+      spawnBullet(s.playerX, y - 6, 0, -640, '#ff6ba9', 'chusi', { big: true, homing: true, power: power * 1.15 });
+    }
+    if (this.hasSkill('twin_laser')) {
+      spawnBullet(s.playerX - 18, y, -165, -760, '#b685ff', 'chusi', { pierce: 2, power: power * 0.95 });
+      spawnBullet(s.playerX + 18, y, 165, -760, '#b685ff', 'chusi', { pierce: 2, power: power * 0.95 });
     }
     this.emit({ type: 'shot' });
   }
@@ -1422,6 +1537,23 @@ export class LiveRushEngine {
       if (!b.alive) continue;
       b.prevX = b.x;
       b.prevY = b.y;
+      if (b.homing) {
+        let best = null;
+        let bestD2 = Infinity;
+        for (const o of s.otakus) {
+          if (o.converted || o.y < 92) continue;
+          const d2 = dist2(b.x, b.y, o.x, o.y);
+          if (d2 < bestD2) { bestD2 = d2; best = o; }
+        }
+        if (best) {
+          const dx = best.x - b.x;
+          const dy = best.y - b.y;
+          const d = Math.max(1, Math.hypot(dx, dy));
+          const spd = Math.hypot(b.vx, b.vy) || 680;
+          b.vx += ((dx / d) * spd - b.vx) * Math.min(1, dt * 8.5);
+          b.vy += ((dy / d) * spd - b.vy) * Math.min(1, dt * 8.5);
+        }
+      }
       b.x += b.vx * dt;
       b.y += b.vy * dt;
       if (b.y < 88 || b.x < -30 || b.x > STAGE_W + 30) {
@@ -1459,6 +1591,7 @@ export class LiveRushEngine {
 
     if (o.type === 'jijang' && this.hasMember('rabi')) dmg *= 1.85;
     if ((o.type === 'oshihen' || o.type === 'dd') && this.hasMember('ruby')) dmg *= 2.0;
+    if ((o.type === 'neka' || o.type === 'oshihen') && this.hasSkill('neka_magnet')) dmg *= 2.0;
     if (o.isBoss && (this.hasMember('sora') || this.hasMember('reina'))) dmg *= 1.3;
     if (o.isBoss) dmg *= s.regimeBonus.bossDmgMult;
 
@@ -1562,12 +1695,14 @@ export class LiveRushEngine {
 
     if (s.bossActive && s.rivalTeamId) {
       const magnetBoost = s.squad.some(id => IDOLS[id]?.trait === 'magnet') ? 1.35 : 1;
-      const gain = (o.type === 'neka' ? 18 : o.type === 'kogi' ? 12 : o.type === 'oshihen' ? 8 : o.isBoss ? 15 : 3) * magnetBoost;
+      const nekaSkillAdd = this.hasSkill('neka_magnet') && (o.type === 'neka' || o.type === 'oshihen') ? 6 : 0;
+      const gain = ((o.type === 'neka' ? 18 : o.type === 'kogi' ? 12 : o.type === 'oshihen' ? 8 : o.isBoss ? 15 : 3) + nekaSkillAdd) * magnetBoost;
       s.audienceShare = clamp(s.audienceShare + gain, 0, 100);
     }
 
     const feverMult = (s.fortune?.weekdayTheme?.bonusKey === 'fever' ? 1.25 : 1)
       * (s.frontRowHot ? 1.25 : 1)
+      * (this.hasSkill('fever_turbo') ? 1.45 : 1)
       * (this.hasMember('coco') ? 1.3 : 1)
       * (this.hasMember('scarlet') ? 1.25 : 1)
       * s.regimeBonus.feverGainMult;
@@ -1801,6 +1936,7 @@ export class LiveRushEngine {
     for (const h of s.hazards) {
       if (h.destroyed) continue;
       h.pulse += dt * 6;
+      if (h.curveSpin) h.vx += h.curveSpin * dt;
       h.y += h.speed * speedMult * karinSlow * dt;
       h.x += h.vx * dt;
       if (h.x < h.width / 2 + 12 || h.x > STAGE_W - h.width / 2 - 12) h.vx *= -1;
@@ -1838,7 +1974,18 @@ export class LiveRushEngine {
       s.invulnTimer = 1.0;
       s.shakeTimer = 0.14;
       s.shakePower = 4;
-      this.addPopup(s.playerX, s.playerY - 36, '실드 완벽 방어!', '#4de1d6', 16);
+      if (this.hasSkill('shield_nova')) {
+        for (const hz of s.hazards) hz.destroyed = true;
+        for (const o of s.otakus) {
+          if (!o.converted && !o.isBoss && o.y >= 92) {
+            o.hp -= 3;
+            if (o.hp <= 0) this.satisfyOtaku(o, false, false);
+          }
+        }
+        this.addPopup(s.playerX, s.playerY - 36, '🛡 실드 노바 대폭발!!', '#4de1d6', 17);
+      } else {
+        this.addPopup(s.playerX, s.playerY - 36, '실드 완벽 방어!', '#4de1d6', 16);
+      }
       this.emit({ type: 'shield_block', hazardType: h.type });
       return;
     }
@@ -1901,6 +2048,7 @@ export class LiveRushEngine {
     s.stageTime = 0;
     s.bossActive = false;
     s.bossDefeated = false;
+    s.skillOfferedForStage = false;
     s.gritRevives = 0;
     s.gritFlash = 0;
     s.stageConfig = getTourWave(s.waveIndex, s.tourRun);

@@ -342,14 +342,14 @@ export function evaluateSynergies(squad = ['chusi']) {
 export const OTAKU_TYPES = Object.freeze({
   oshi: {
     id: 'oshi', name: '츄시오시 (단오시)', badge: '노랑 킹블 · 충성',
-    affinity: 'sun', oshihenRisk: 0.1,
+    affinity: 'sun', oshihenRisk: 0.1, sprite: './assets/otaku_oshi.png',
     color: '#ffd83b', shirt: '#ffcb2b', hp: 1, points: 120, feverGain: 9, fansGain: 1, speed: 145, radius: 26,
     lines: ['츄시야!!', '평생 단오시!', '눈 마주쳤어!!', '신체제 최고야!'],
     desc: '노랑 킹블을 힘차게 흔드는 충성 단오시. 오시헨 유혹에도 절대 흔들리지 않아요!'
   },
   jijang: {
     id: 'jijang', name: '지장 오타 (팔짱 팬)', badge: '입덕 목표',
-    affinity: 'cool', oshihenRisk: 0.25,
+    affinity: 'cool', oshihenRisk: 0.25, sprite: './assets/otaku_jijang.png',
     color: '#9aa4b8', shirt: '#394154', hp: 3, points: 340, feverGain: 15, fansGain: 3, speed: 118, radius: 29,
     lines: ['…어? 잘하네?', '입덕 완료!!', '오늘부터 츄시오시!', '신멤버 누구야?!'],
     desc: '처음엔 팔짱 끼고 무표정으로 서 있지만, 집중 레스 3방이면 노랑 킹블을 켜고 입덕!'
@@ -363,7 +363,7 @@ export const OTAKU_TYPES = Object.freeze({
   },
   mix: {
     id: 'mix', name: '믹스 대장 (콜 리더)', badge: '콜 체인 버프',
-    affinity: 'passion', oshihenRisk: 0.35,
+    affinity: 'passion', oshihenRisk: 0.35, sprite: './assets/otaku_mix.png',
     color: '#ff8a3d', shirt: '#d9483b', hp: 2, points: 260, feverGain: 20, fansGain: 2, speed: 132, radius: 28,
     lines: ['타이가! 파이어!', '사이바! 화이바!', '다이버! 바이바!', '쟈쟈!! 앙코르!!'],
     desc: '양손 킹블과 타올로 객석 콜을 이끄는 리더! 만족시키면 콜 체인 연사력·스피드 급상승!'
@@ -392,14 +392,14 @@ export const OTAKU_TYPES = Object.freeze({
   },
   cheki_whale: {
     id: 'cheki_whale', name: '체키 폭격 부호 오타', badge: '체키권 드롭!',
-    affinity: 'mystic', oshihenRisk: 0.4,
+    affinity: 'mystic', oshihenRisk: 0.4, sprite: './assets/otaku_cheki_whale.png',
     color: '#fbbf24', shirt: '#43255e', hp: 3, points: 520, feverGain: 20, fansGain: 5, speed: 112, radius: 30,
     lines: ['전 멤버 5장씩이요!!', '체키권 싹쓸이!!', '오늘 한도 풀었어요!', '투샷 10장 예약!!'],
     desc: '체키권 다발을 들고 등장하는 VIP 부호 오타! 만족시키면 반드시 황금 체키권을 드롭합니다!'
   },
   camera: {
     id: 'camera', name: '찍덕 (대포 카메라)', badge: '셔터 타이밍 ×2.5',
-    affinity: 'cool', oshihenRisk: 0.45,
+    affinity: 'cool', oshihenRisk: 0.45, sprite: './assets/otaku_camera.png',
     color: '#38bdf8', shirt: '#1e3a5f', hp: 2, points: 380, feverGain: 18, fansGain: 3, speed: 126, radius: 28,
     lines: ['레전드 직캠 떴다!!', '초점 완벽! 찰칵!', '10만 뷰 확정!!', '보정 없이 원본 각!'],
     desc: '대포 카메라를 든 찍덕 오타! 초점 링이 반짝일 때 레스를 맞추면 베스트샷(×2.5 점수)!'
@@ -413,7 +413,7 @@ export const OTAKU_TYPES = Object.freeze({
   },
   kogi: {
     id: 'kogi', name: '고인물 원조 오타', badge: '초강력 충성 버프',
-    affinity: 'mystic', oshihenRisk: 0.0,
+    affinity: 'mystic', oshihenRisk: 0.0, sprite: './assets/otaku_kogi.png',
     color: '#c084fc', shirt: '#2b1b47', hp: 4, points: 620, feverGain: 26, fansGain: 6, speed: 105, radius: 31,
     lines: ['1기 지하 시절부터 봤지…', '초심 그대로군, 합격!', '평생 충성이다!!', '역대급 무대 인정!'],
     desc: '까다로운 안목의 고인물 원조 오타! 레스 4발로 입덕시키면 오시헨 완전 면역 + 대량 피버 & 점유율 급상승!'
@@ -427,7 +427,7 @@ export const OTAKU_TYPES = Object.freeze({
   },
   neka: {
     id: 'neka', name: '전설의 오타 「네카」', badge: '👑 VIP 키 오타 · 위치 주목!',
-    affinity: 'pop', oshihenRisk: 0.95,
+    affinity: 'pop', oshihenRisk: 0.95, sprite: './assets/otaku_neka.png',
     color: '#ffdf4d', shirt: '#1d1042', hp: 5, points: 1200, feverGain: 32, fansGain: 15, speed: 92, radius: 33,
     lines: ['네카의 위치를 찾아냈구나!!', '내 오시는 츄시야!!', '이 구역은 말랑☆스타즈 거다!!', '황금 킹블 풀파워!!'],
     desc: '라이브 업계 전설의 VIP 키 오타 「네카」! 객석 구역을 옮겨 다니며 어느 팀에 마음을 줄지 지켜본다. 네카의 위치를 포착해 먼저 입덕시키면 점유율 +18% & 황금 체키를 얻지만, 라이벌에게 유혹당하면 점유율 -18% 대위기!'
@@ -577,4 +577,72 @@ export const GOODS_COLLECTION = Object.freeze([
   { id: 'neka_radar_pass', name: '네카 VIP 백스테이지 패스', tag: '네카 쟁탈전', color: '#ffdf4d', desc: 'ACT 5에서 달빛 미궁 속 네카의 위치를 찾아낸 팀에게 수여된 VIP 패스!' },
   { id: 'neka_golden_kb', name: '네카 친필 각인 황금 킹블', tag: '네카 한정', color: '#ff9e2c', desc: '시크릿 루프탑에서 네카가 직접 건넨 "NEKA ★ CHUSI" 각인 한정판 킹블!' },
   { id: 'neka_eternal_cheki', name: '네카×말랑☆스타즈 영원한 단오시 체키', tag: '시즌2 피날레', color: '#ffd83b', desc: 'CH.30 4팀 총력 쟁탈전 끝에 네카가 영원한 오시를 선언하며 남긴 전설의 체키!' }
+]);
+
+// Roguelite In-Stage 3-Choice Encore Skill Cards (offered before Bosses / between Tour Waves!)
+export const ENCORE_SKILLS = Object.freeze([
+  {
+    id: 'homing_hearts',
+    icon: '💘',
+    name: '호밍 하트 레스',
+    tag: '자동 추적',
+    color: '#ff6ba9',
+    desc: '가장 가까운 오타·보스를 추적하는 핑크 유도 하트 추가 발사!'
+  },
+  {
+    id: 'graze_counter',
+    icon: '⚡',
+    name: '그레이즈 카운터',
+    tag: '회피 반격',
+    color: '#38bdf8',
+    desc: '그레이즈 성공 시 보스·오타를 향해 3발의 초고속 반격 레스 자동 발사!'
+  },
+  {
+    id: 'frontrow_overdrive',
+    icon: '🔥',
+    name: '최전열 오버드라이브',
+    tag: '근접 폭딜',
+    color: '#ff9e2c',
+    desc: '전방 구역 최전열 보너스가 ×1.25 → ×1.75 화력으로 대폭 각성!'
+  },
+  {
+    id: 'shield_nova',
+    icon: '🛡',
+    name: '실드 노바 & 즉시 실드',
+    tag: '방어 폭발',
+    color: '#4de1d6',
+    desc: '즉시 인이어 실드 +1! 실드 방어 시 화면의 모든 탄막을 폭파합니다!'
+  },
+  {
+    id: 'fever_turbo',
+    icon: '🌈',
+    name: '무한 피버 엔진',
+    tag: '피버 가속',
+    color: '#ffd83b',
+    desc: '피버 게이지 충전 +45% & 피버 타임 지속 시간 +1.5초 연장!'
+  },
+  {
+    id: 'neka_magnet',
+    icon: '👑',
+    name: '네카 스포트라이트 록온',
+    tag: '오시헨 저격',
+    color: '#ffdf4d',
+    desc: 'VIP 네카·오시헨 오타 대미지 ×2.0 & 입덕 시 객석 점유율 +6% 추가!'
+  },
+  {
+    id: 'twin_laser',
+    icon: '✨',
+    name: '사이드 킹블 윙',
+    tag: '광역 관통',
+    color: '#b685ff',
+    desc: '좌우 대각선으로 오타 2명을 관통하는 킹블 윙 빔 추가 발사!'
+  },
+  {
+    id: 'encore_heal',
+    icon: '🍯',
+    name: '꿀물 맥스 컨디션',
+    tag: '생존 강화',
+    color: '#86efac',
+    desc: '최대 컨디션 하트 +1 (최대 4♥) & 즉시 컨디션 ♥1 회복!'
+  }
 ]);

@@ -1,4 +1,4 @@
-import { IDOLS, IDOL_IDS, ITEM_TYPES, HAZARD_TYPES, RIVAL_TEAMS, AFFINITIES } from './data.js';
+import { IDOLS, IDOL_IDS, OTAKU_TYPES, ITEM_TYPES, HAZARD_TYPES, RIVAL_TEAMS, AFFINITIES } from './data.js';
 import { STAGE_W, STAGE_H, PLAYER_Y, DD_COLORS, NEKA_LANES, laneFromX } from './engine.js';
 
 function drawHeart(ctx, x, y, size, color, stroke = null) {
@@ -51,6 +51,7 @@ export class StageRenderer {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.sprites = {};
+    this.otakuSprites = {};
     this.particles = [];
     this.shockwaves = [];
     this.afterimages = [];
@@ -66,6 +67,28 @@ export class StageRenderer {
       img.src = IDOLS[id].sprite;
       this.sprites[id] = img;
     }
+    const otakuAssetMap = {
+      neka: './assets/otaku_neka.png',
+      jijang: './assets/otaku_jijang.png',
+      mix: './assets/otaku_mix.png',
+      camera: './assets/otaku_camera.png',
+      cheki_whale: './assets/otaku_cheki_whale.png',
+      kogi: './assets/otaku_kogi.png',
+      oshi: './assets/otaku_oshi.png'
+    };
+    for (const [key, src] of Object.entries(otakuAssetMap)) {
+      const img = new Image();
+      img.decoding = 'async';
+      img.src = src;
+      this.otakuSprites[key] = img;
+    }
+  }
+
+  getOtakuSprite(o) {
+    if (o.type === 'jijang') return o.converted ? this.otakuSprites.oshi : this.otakuSprites.jijang;
+    if (this.otakuSprites[o.type]) return this.otakuSprites[o.type];
+    if (o.type === 'dd' || o.type === 'oshihen' || o.type === 'uo_fan' || o.type === 'overseas') return this.otakuSprites.mix;
+    return this.otakuSprites.oshi;
   }
 
   spawnShockwave(x, y, color, maxRadius = 64, lineWidth = 4, life = 0.34) {
@@ -255,7 +278,10 @@ export class StageRenderer {
     const isUO = s.uoTimer > 0;
     const isFever = s.feverTimer > 0;
     const heat = s.heatTier || 0;
-    const beatPulse = 0.5 + 0.5 * Math.sin(this.time * (isUO || isFever ? 16 : 9.2));
+    const audioBeat = typeof window !== 'undefined' && window.LiveRushAudio?.getBeatPulse
+      ? window.LiveRushAudio.getBeatPulse()
+      : (0.5 + 0.5 * Math.sin(this.time * (isUO || isFever ? 16 : 9.2)));
+    const beatPulse = audioBeat;
 
     // Deep concert hall sky gradient
     const grad = ctx.createLinearGradient(0, 0, 0, STAGE_H);
@@ -272,7 +298,7 @@ export class StageRenderer {
     ctx.save();
     for (let i = 0; i < eqCount; i++) {
       const wave = Math.abs(Math.sin(this.time * (5.5 + heat * 1.4) + i * 0.62) * Math.cos(this.time * 2.8 - i * 0.35));
-      const barH = 14 + wave * (34 + heat * 11 + (isFever || isUO ? 26 : 0));
+      const barH = 12 + (wave * 0.65 + beatPulse * 0.45) * (36 + heat * 11 + (isFever || isUO ? 28 : 0));
       const bx = 22 + i * eqW + 2;
       const bg = ctx.createLinearGradient(0, eqBaseY - barH, 0, eqBaseY);
       bg.addColorStop(0, isUO ? 'rgba(255, 165, 52, 0.45)' : isFever ? 'rgba(255, 107, 169, 0.42)' : 'rgba(77, 225, 214, 0.28)');
@@ -616,25 +642,74 @@ export class StageRenderer {
       }
       ctx.stroke();
     } else if (h.type === 'rival_wave') {
-      // Sleek luminous neon energy crescent wave!
+      // Signature per-rival-team stylized projectiles!
       const col = h.color || '#e838b5';
       ctx.save();
       ctx.shadowColor = col;
       ctx.shadowBlur = 14;
-      ctx.beginPath();
-      ctx.moveTo(-hw, -hh * 0.55);
-      ctx.quadraticCurveTo(0, hh * 1.4, hw, -hh * 0.55);
-      ctx.quadraticCurveTo(0, hh * 0.25, -hw, -hh * 0.55);
-      ctx.closePath();
-      const wg = ctx.createLinearGradient(0, -hh, 0, hh);
-      wg.addColorStop(0, col);
-      wg.addColorStop(0.65, '#ffffff');
-      wg.addColorStop(1, col);
-      ctx.fillStyle = wg;
-      ctx.fill();
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 1.6;
-      ctx.stroke();
+      if (h.style === 'cyber') {
+        // Neon Blade: Razor-sharp Cyber Diamond Shard!
+        ctx.beginPath();
+        ctx.moveTo(0, hh * 1.15);
+        ctx.lineTo(-hw * 0.88, 0);
+        ctx.lineTo(0, -hh * 0.95);
+        ctx.lineTo(hw * 0.88, 0);
+        ctx.closePath();
+        const cg = ctx.createLinearGradient(0, -hh, 0, hh);
+        cg.addColorStop(0, '#ffffff');
+        cg.addColorStop(0.5, col);
+        cg.addColorStop(1, '#6366f1');
+        ctx.fillStyle = cg;
+        ctx.fill();
+        ctx.strokeStyle = '#e0faff';
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+      } else if (h.style === 'flame') {
+        // Crimson Hearts: Blazing Fire Chord Comet!
+        const fg = ctx.createRadialGradient(0, 2, 3, 0, 0, hw * 0.72);
+        fg.addColorStop(0, '#fff7cc');
+        fg.addColorStop(0.45, '#ff8a2b');
+        fg.addColorStop(1, '#ff1e56');
+        ctx.fillStyle = fg;
+        ctx.beginPath();
+        ctx.moveTo(0, hh * 1.2);
+        ctx.quadraticCurveTo(-hw * 0.82, 0, -hw * 0.36, -hh * 1.1);
+        ctx.lineTo(0, -hh * 0.45);
+        ctx.lineTo(hw * 0.36, -hh * 1.1);
+        ctx.quadraticCurveTo(hw * 0.82, 0, 0, hh * 1.2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#ffe875';
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+      } else if (h.style === 'moon') {
+        // Eclipse Moon: Rotating Crescent Moon Mandala Blade!
+        ctx.rotate(this.time * 7 * (h.curveSpin >= 0 ? 1 : -1));
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        ctx.arc(0, 0, hw * 0.56, 0.35, Math.PI * 2 - 0.35);
+        ctx.arc(hw * 0.18, 0, hw * 0.4, Math.PI * 2 - 0.55, 0.55, true);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#f3e8ff';
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+      } else {
+        ctx.beginPath();
+        ctx.moveTo(-hw, -hh * 0.55);
+        ctx.quadraticCurveTo(0, hh * 1.4, hw, -hh * 0.55);
+        ctx.quadraticCurveTo(0, hh * 0.25, -hw, -hh * 0.55);
+        ctx.closePath();
+        const wg = ctx.createLinearGradient(0, -hh, 0, hh);
+        wg.addColorStop(0, col);
+        wg.addColorStop(0.65, '#ffffff');
+        wg.addColorStop(1, col);
+        ctx.fillStyle = wg;
+        ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+      }
       ctx.restore();
     } else {
       // Holographic black-and-gold animated barrier gate!
@@ -979,271 +1054,43 @@ export class StageRenderer {
       stickColor = '#ffd83b';
     }
 
-    // Shaded Outfit / Torso
-    const shirtMap = {
-      oshi: ['#ffe259', '#d99b00'],
-      jijang: o.converted ? ['#ffe259', '#d99b00'] : ['#4c5770', '#232938'],
-      dd: ['#7c5cd6', '#3d2c6b'],
-      mix: ['#ff6852', '#a82a1e'],
-      uo_fan: ['#ff9c2a', '#c75200'],
-      frontrow: ['#ff6ba9', '#b81d5c'],
-      oshihen: ['#b5439b', '#5c1c4e'],
-      cheki_whale: ['#7c4bb8', '#2d1547'],
-      camera: ['#336699', '#162d47'],
-      newbie: ['#45a87a', '#1f543d'],
-      kogi: ['#5a368a', '#211138'],
-      overseas: ['#e11d48', '#780b27'],
-      neka: ['#4c2889', '#190a36']
-    };
-    const [topC, botC] = shirtMap[o.type] || ['#64748b', '#334155'];
-    const sg = ctx.createLinearGradient(0, r * 0.05, 0, r * 0.65);
-    sg.addColorStop(0, topC);
-    sg.addColorStop(1, botC);
-    ctx.fillStyle = sg;
-    ctx.beginPath();
-    ctx.arc(0, r * 0.48, r * 0.66, Math.PI, 0);
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = o.type === 'neka' ? '#ffdf4d' : 'rgba(255,255,255,0.22)';
-    ctx.lineWidth = o.type === 'neka' ? 2.2 : 1.4;
-    ctx.stroke();
-
-    // Role-specific accessories!
-    if (o.type === 'mix') {
-      ctx.strokeStyle = '#fff5b8';
-      ctx.lineWidth = 4.5;
-      ctx.beginPath();
-      ctx.arc(0, r * 0.16, r * 0.44, 0.15, Math.PI - 0.15);
-      ctx.stroke();
-    } else if (o.type === 'cheki_whale') {
-      // Gold VIP scarf collar
-      ctx.strokeStyle = '#ffd83b';
-      ctx.lineWidth = 3.5;
-      ctx.beginPath();
-      ctx.moveTo(-r * 0.28, r * 0.24);
-      ctx.lineTo(0, r * 0.48);
-      ctx.lineTo(r * 0.28, r * 0.24);
-      ctx.stroke();
-    } else if (o.type === 'camera') {
-      // DSLR camera slung in front
-      ctx.fillStyle = '#0f172a';
-      drawRoundedRect(ctx, -9, r * 0.18, 18, 12, 3);
-      ctx.fill();
-      ctx.fillStyle = '#38bdf8';
-      ctx.beginPath();
-      ctx.arc(0, r * 0.24 + 4, 4.2, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // Shaded Anime Chibi Head
-    const headG = ctx.createRadialGradient(-r * 0.18, -r * 0.3, 2, 0, -r * 0.14, r * 0.6);
-    headG.addColorStop(0, '#fff0e4');
-    headG.addColorStop(1, '#f4cbb4');
-    ctx.fillStyle = headG;
-    ctx.strokeStyle = '#2a1d3d';
-    ctx.lineWidth = 1.9;
-    ctx.beginPath();
-    ctx.arc(0, -r * 0.14, r * 0.56, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    // Layered Hair Cap + Specular Anime Highlight!
-    ctx.fillStyle = o.type === 'neka' ? '#1c0f38' : o.type === 'frontrow' ? '#2c1845' : '#262335';
-    ctx.beginPath();
-    ctx.arc(0, -r * 0.26, r * 0.55, Math.PI * 1.04, Math.PI * -0.04);
-    ctx.fill();
-    // Hair shine arc
-    ctx.strokeStyle = o.type === 'neka' ? 'rgba(255, 223, 77, 0.55)' : 'rgba(255, 255, 255, 0.32)';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(0, -r * 0.3, r * 0.38, Math.PI * 1.18, Math.PI * 1.62);
-    ctx.stroke();
-
-    // VIP Neka Golden Crown with Ruby Gem!
-    if (o.type === 'neka') {
+    // Render 3D Soft-Vinyl Chibi Otaku Sprite (cohesive AAA look matching our 15 idols!)
+    const otakuImg = this.getOtakuSprite(o);
+    if (otakuImg && otakuImg.complete && otakuImg.naturalWidth > 0) {
+      const bob = Math.sin(this.time * 8 + o.wavePhase) * 2.5;
+      const dh = o.type === 'neka' ? 88 : o.isBoss ? 86 : o.type === 'kogi' || o.type === 'cheki_whale' ? 72 : 64;
+      const dw = dh * (otakuImg.naturalWidth / otakuImg.naturalHeight);
       ctx.save();
-      ctx.translate(0, -r * 0.72);
-      ctx.fillStyle = '#ffdf4d';
-      ctx.strokeStyle = '#92400e';
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.moveTo(-12, 5);
-      ctx.lineTo(-14, -8);
-      ctx.lineTo(-5, -1);
-      ctx.lineTo(0, -11);
-      ctx.lineTo(5, -1);
-      ctx.lineTo(14, -8);
-      ctx.lineTo(12, 5);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#ff2e88';
-      ctx.beginPath();
-      ctx.arc(0, -2, 2.6, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    } else if (o.type === 'kogi') {
-      // Kogi veteran headphones
-      ctx.strokeStyle = '#c084fc';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.arc(0, -r * 0.2, r * 0.6, Math.PI * 1.05, Math.PI * -0.05);
-      ctx.stroke();
-    }
-
-    // Expressive Anime Face with Eye Catchlights
-    const ey = -r * 0.12;
-    const ex = r * 0.2;
-    if (o.mood === 'stolen') {
-      ctx.strokeStyle = '#ff4769';
-      ctx.lineWidth = 2.2;
-      ctx.beginPath();
-      ctx.moveTo(-ex - 3, ey - 2);
-      ctx.lineTo(-ex + 3, ey + 2);
-      ctx.moveTo(ex + 3, ey - 2);
-      ctx.lineTo(ex - 3, ey + 2);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(0, ey + 10, 4.5, Math.PI + 0.2, Math.PI * 2 - 0.2);
-      ctx.stroke();
-    } else if (o.converted) {
-      drawHeart(ctx, -ex, ey, 5.4, '#ff4d8d');
-      drawHeart(ctx, ex, ey, 5.4, '#ff4d8d');
-      ctx.fillStyle = 'rgba(255, 110, 165, 0.45)';
-      ctx.beginPath();
-      ctx.arc(-ex - 3, ey + 5, 3.6, 0, Math.PI * 2);
-      ctx.arc(ex + 3, ey + 5, 3.6, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = '#d94872';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(0, ey + 7, 5, 0.1, Math.PI - 0.1);
-      ctx.stroke();
-    } else if (o.mood === 'tempted') {
-      ctx.fillStyle = '#262335';
-      ctx.beginPath();
-      ctx.arc(-ex, ey, 3.4, 0, Math.PI * 2);
-      ctx.arc(ex, ey, 3.4, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#fff';
-      ctx.beginPath();
-      ctx.arc(-ex - 1, ey - 1, 1.2, 0, Math.PI * 2);
-      ctx.arc(ex - 1, ey - 1, 1.2, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#60a5fa';
-      ctx.beginPath();
-      ctx.arc(r * 0.42, ey - 4, 3.4, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = '#ff2e88';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(-4, ey + 7);
-      ctx.lineTo(4, ey + 7);
-      ctx.stroke();
-    } else if (o.type === 'jijang') {
-      ctx.strokeStyle = '#262335';
-      ctx.lineWidth = 2.2;
-      ctx.beginPath();
-      ctx.moveTo(-ex - 4, ey);
-      ctx.lineTo(-ex + 4, ey);
-      ctx.moveTo(ex - 4, ey);
-      ctx.lineTo(ex + 4, ey);
-      ctx.stroke();
-      if (o.hp < o.maxHp) {
-        ctx.fillStyle = 'rgba(255, 107, 157, 0.6)';
-        ctx.beginPath();
-        ctx.arc(-ex - 2, ey + 6, 4.5, 0, Math.PI * 2);
-        ctx.arc(ex + 2, ey + 6, 4.5, 0, Math.PI * 2);
-        ctx.fill();
+      ctx.rotate(sway * 0.25);
+      if (o.type === 'neka') {
+        ctx.shadowColor = o.mood === 'tempted' ? '#ff2e88' : '#ffdf4d';
+        ctx.shadowBlur = 16;
+      } else if (o.converted) {
+        ctx.shadowColor = '#ffd83b';
+        ctx.shadowBlur = 12;
       }
-      ctx.strokeStyle = '#1f2636';
-      ctx.lineWidth = 4.5;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(-r * 0.45, r * 0.34);
-      ctx.lineTo(r * 0.42, r * 0.54);
-      ctx.moveTo(r * 0.45, r * 0.34);
-      ctx.lineTo(-r * 0.42, r * 0.54);
-      ctx.stroke();
-    } else {
-      ctx.fillStyle = '#221b33';
-      ctx.beginPath();
-      ctx.arc(-ex, ey, 3.1, 0, Math.PI * 2);
-      ctx.arc(ex, ey, 3.1, 0, Math.PI * 2);
-      ctx.fill();
-      // White anime eye catchlights
-      ctx.fillStyle = '#fff';
-      ctx.beginPath();
-      ctx.arc(-ex - 1, ey - 1, 1.15, 0, Math.PI * 2);
-      ctx.arc(ex - 1, ey - 1, 1.15, 0, Math.PI * 2);
-      ctx.fill();
-      if (o.mood === 'wavering' || o.mood === 'rescued') {
-        ctx.fillStyle = 'rgba(255, 107, 169, 0.42)';
-        ctx.beginPath();
-        ctx.arc(-ex - 3, ey + 5, 3.2, 0, Math.PI * 2);
-        ctx.arc(ex + 3, ey + 5, 3.2, 0, Math.PI * 2);
-        ctx.fill();
+      ctx.drawImage(otakuImg, -dw / 2, -dh / 2 + bob, dw, dh);
+      ctx.restore();
+
+      // Overlay cute floating hearts when converted, broken heart if stolen, sweat if tempted!
+      if (o.mood === 'stolen') {
+        ctx.font = '900 18px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('💔', 0, -r * 0.85);
+      } else if (o.converted) {
+        drawHeart(ctx, -14, -r * 0.78, 6, '#ff4d8d', '#fff');
+        drawHeart(ctx, 14, -r * 0.92, 5, '#ffd83b', '#fff');
+      } else if (o.mood === 'tempted') {
+        ctx.font = '900 15px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('💦', r * 0.62, -r * 0.55);
       }
-      ctx.strokeStyle = '#c84b6b';
-      ctx.lineWidth = 1.8;
-      ctx.beginPath();
-      ctx.arc(0, ey + 6, 4, 0.1, Math.PI - 0.1);
-      ctx.stroke();
-    }
-
-    // Luminous Kingblades / Giant Uchiwa
-    const drawStick = (sx, sy, rot, col) => {
-      ctx.save();
-      ctx.translate(sx, sy);
-      ctx.rotate(rot);
-      ctx.shadowColor = col;
-      ctx.shadowBlur = 12;
-      ctx.strokeStyle = col;
-      ctx.lineWidth = 5.5;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(0, 6);
-      ctx.lineTo(0, -17);
-      ctx.stroke();
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(0, 2);
-      ctx.lineTo(0, -15);
-      ctx.stroke();
-      ctx.restore();
-    };
-
-    if (o.type === 'frontrow') {
-      ctx.save();
-      ctx.translate(r * 0.85, -4);
-      ctx.rotate(sway * 1.4);
-      ctx.fillStyle = '#ffeb55';
-      ctx.strokeStyle = '#ff4f8b';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.arc(0, -14, 17, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#ff4f8b';
-      ctx.fillRect(-3, 2, 6, 12);
-      ctx.font = '900 10px "Pretendard", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillStyle = '#2a123b';
-      ctx.fillText('츄시♥', 0, -10);
-      ctx.restore();
-      drawStick(-r * 0.78, 2, -0.3 - sway, '#ffd83b');
-    } else if (o.type === 'jijang' && !o.converted) {
-      // Crossed arms until converted
-    } else if (o.type === 'mix') {
-      drawStick(-r * 0.72, 2, -0.45 - sway * 1.4, '#ff8a3d');
-      drawStick(r * 0.72, 2, 0.45 + sway * 1.4, '#ffd83b');
-    } else if (o.type === 'neka') {
-      const col = o.mood === 'tempted' ? '#ff2e88' : '#ffdf4d';
-      drawStick(-r * 0.84, 0, -0.42 - sway * 1.3, col);
-      drawStick(r * 0.84, 0, 0.42 + sway * 1.3, '#4de1d6');
     } else {
-      drawStick(r * 0.72, 2, 0.35 + sway, o.converted ? '#ffd83b' : stickColor);
+      // Lightweight fallback while PNG loads
+      ctx.fillStyle = OTAKU_TYPES[o.type]?.color || '#ffd83b';
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.65, 0, Math.PI * 2);
+      ctx.fill();
     }
 
     // VIP Neka persistent Name & Location Pill

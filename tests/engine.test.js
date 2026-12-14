@@ -159,3 +159,42 @@ test('AAA arcade combat: Graze near-miss, Front-Row sweet spot, Heat Tiers, Tele
   assert.ok(engine.state.hitstopTimer > 0);
   assert.ok(events.some(e => e.type === 'cutin'));
 });
+
+test('v5.0 Encore Skill 3-choice picker and distinct rival boss signature bullet styles work cleanly', () => {
+  const events = [];
+  const engine = new LiveRushEngine(e => events.push(e));
+  engine.startStory(5, ['chusi'], undefined, { rivalRosters: { neon_blade: ['reina', 'karin'] } });
+
+  // Trigger 3-choice Encore Skill offer
+  assert.equal(engine.offerEncoreSkills(), true);
+  assert.equal(engine.state.mode, 'skill');
+  assert.equal(engine.state.skillChoices.length, 3);
+  assert.ok(events.some(e => e.type === 'skill_offer'));
+
+  // Force choosing homing_hearts & verify homing bullets fire
+  engine.state.skillChoices = [{ id: 'homing_hearts', icon: '💘', name: '호밍 하트', tag: '자동 추적', color: '#ff6ba9', desc: '' }];
+  const chosen = engine.chooseEncoreSkill('homing_hearts');
+  assert.equal(chosen.id, 'homing_hearts');
+  assert.equal(engine.state.mode, 'play');
+  assert.equal(engine.hasSkill('homing_hearts'), true);
+  engine.state.bullets = [];
+  engine.fireRes();
+  assert.ok(engine.state.bullets.some(b => b.homing === true), 'homing_hearts fires auto-tracking hearts');
+
+  // Verify each of the 3 rival teams spawns its own signature bullet style!
+  const expected = [
+    [5, 'neon_blade', 'cyber'],
+    [11, 'crimson_hearts', 'flame'],
+    [16, 'eclipse_moon', 'moon']
+  ];
+  for (const [chIdx, teamId, expectedStyle] of expected) {
+    const e2 = new LiveRushEngine();
+    e2.startStory(chIdx, ['chusi'], undefined, { rivalRosters: { [teamId]: undefined } });
+    e2.spawnBossWave(e2.state.stageConfig.boss);
+    e2.triggerRivalBossAttack();
+    assert.ok(
+      e2.state.hazards.some(h => h.type === 'rival_wave' && h.style === expectedStyle),
+      `${teamId} boss must fire signature '${expectedStyle}' projectiles`
+    );
+  }
+});

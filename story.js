@@ -53,9 +53,10 @@ export class StoryPlayer {
       this.speakerEl.textContent = `${idol.name} · ${idol.colorName}`;
       this.speakerEl.style.setProperty('--speaker-color', idol.color);
     } else if (line.speaker === 'neka') {
-      this.portraitEl.hidden = true;
-      this.avatarFallbackEl.hidden = false;
-      this.avatarFallbackEl.textContent = '👑';
+      this.portraitEl.src = './assets/otaku_neka.png';
+      this.portraitEl.alt = '전설의 오타 네카';
+      this.portraitEl.hidden = false;
+      this.avatarFallbackEl.hidden = true;
       this.speakerEl.textContent = line.name || '전설의 오타 「네카」 · VIP';
       this.speakerEl.style.setProperty('--speaker-color', '#ffdf4d');
     } else {

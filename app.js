@@ -11,7 +11,8 @@ import {
   ITEM_TYPES,
   ITEM_IDS,
   GOODS_COLLECTION,
-  CHAPTERS
+  CHAPTERS,
+  ENCORE_SKILLS
 } from './data.js';
 import { dailyFortune, localDateKey, makeTourRun } from './journey.js';
 import { LiveRushEngine, STAGE_W, STAGE_H, NEKA_LANES } from './engine.js';
@@ -248,12 +249,13 @@ function setScreen(next) {
   screen = next;
   $('game-shell').dataset.screen = next;
   $('home-screen').hidden = next !== 'home';
-  $('hud').hidden = next !== 'play';
+  $('hud').hidden = next !== 'play' && next !== 'skill';
   $('play-dock').hidden = next !== 'play';
+  $('skill-screen').hidden = next !== 'skill';
   $('pause-screen').hidden = next !== 'pause';
   $('cheki-screen').hidden = next !== 'cheki';
   $('result-screen').hidden = next !== 'result';
-  if (next !== 'play') {
+  if (next !== 'play' && next !== 'skill') {
     $('drag-hint').hidden = true;
     audio?.stopBgm();
   }
@@ -420,6 +422,17 @@ function updatePlayHUD() {
     .map(id => `<span class="squad-mini-chip" style="background:${IDOLS[id].color}">${IDOLS[id].name}${id === s.tourGuestId ? '★' : ''}</span>`)
     .join('');
 
+  const skillsEl = $('hud-skills');
+  if (skillsEl) {
+    skillsEl.hidden = !s.activeSkills?.length;
+    if (s.activeSkills?.length) {
+      skillsEl.innerHTML = s.activeSkills.map(id => {
+        const sk = ENCORE_SKILLS.find(x => x.id === id);
+        return sk ? `<span class="skill-mini-badge" style="border-color:${sk.color}">${sk.icon} ${sk.tag}</span>` : '';
+      }).join('');
+    }
+  }
+
   const feverPct = Math.round(s.fever);
   const ready = engine.isBurstReady();
   const activeBurst = s.uoTimer > 0 || s.feverTimer > 0;
@@ -429,7 +442,18 @@ function updatePlayHUD() {
   $('burst-label').textContent = s.uoTimer > 0 ? 'UO!!' : s.feverTimer > 0 ? 'FEVER!' : ready ? '터치!' : 'FEVER';
   $('burst-pct').textContent = activeBurst ? `${Math.max(s.uoTimer, s.feverTimer).toFixed(1)}s` : `${feverPct}%`;
 
-  audio?.setBgmFast(s.uoTimer > 0 || s.feverTimer > 0 || s.mixTimer > 0);
+  // Dynamic 4-theme BGM Switching (Live vs Cyber/Rock/Eclipse Boss!)
+  const bgmTheme = !s.bossActive
+    ? 'live'
+    : s.rivalTeamId === 'neon_blade'
+      ? 'boss_cyber'
+      : s.rivalTeamId === 'crimson_hearts'
+        ? 'boss_rock'
+        : s.rivalTeamId === 'eclipse_moon'
+          ? 'boss_eclipse'
+          : 'live';
+  audio?.setBgmTheme?.(bgmTheme);
+  audio?.setBgmFast(s.uoTimer > 0 || s.feverTimer > 0 || s.mixTimer > 0 || s.bossPhase >= 3);
 }
 
 function recordDiscovery(type, id) {
@@ -476,6 +500,15 @@ function onEngineEvent(ev) {
   }
   if (ev.type === 'cutin') {
     sfx('cutin');
+  }
+  if (ev.type === 'skill_offer') {
+    sfx('skill');
+    openSkillPicker(ev.choices || []);
+  }
+  if (ev.type === 'skill_chosen') {
+    sfx('perfect');
+    setScreen('play');
+    updatePlayHUD();
   }
   if (ev.type === 'otaku_satisfied') {
     sfx(ev.perfect ? 'perfect' : 'convert');
@@ -656,6 +689,46 @@ function launchTour(useResume = true) {
   updatePlayHUD();
   $('drag-hint').hidden = false;
   setTimeout(() => { if (screen === 'play') $('drag-hint').hidden = true; }, 2800);
+}
+
+function openSkillPicker(choices) {
+  const list = $('skill-card-list');
+  if (!list || !choices?.length) {
+    engine.chooseEncoreSkill(null);
+    return;
+  }
+  list.innerHTML = choices.map((sk, idx) => `
+    <button class="skill-choice-card" data-pick-skill="${sk.id}" style="border-color:${sk.color}" type="button">
+      <div class="skill-choice-icon" style="border:1.5px solid ${sk.color}">${sk.icon}</div>
+      <div class="skill-choice-info">
+        <span class="chip-tag" style="background:${sk.color}">${idx + 1}. ${esc(sk.tag)}</span>
+        <strong>${esc(sk.name)}</strong>
+        <small>${esc(sk.desc)}</small>
+      </div>
+    </button>
+  `).join('');
+  list.querySelectorAll('[data-pick-skill]').forEach(btn => {
+    btn.addEventListener('click', () => engine.chooseEncoreSkill(btn.dataset.pickSkill));
+  });
+  setScreen('skill');
+}
+
+function computeLiveRank(ev) {
+  let pts = 0;
+  if ((ev.maxCombo || 0) >= 40) pts += 35;
+  else if ((ev.maxCombo || 0) >= 20) pts += 24;
+  else if ((ev.maxCombo || 0) >= 10) pts += 14;
+  if ((ev.hp || 0) >= (ev.maxHp || 3)) pts += 25;
+  else if ((ev.hp || 0) >= 2) pts += 16;
+  else pts += 8;
+  pts += Math.min(20, (ev.grazeCount || 0) * 5);
+  if ((ev.audienceShare || 50) >= 75) pts += 25;
+  else if ((ev.audienceShare || 50) >= 55) pts += 15;
+  if ((ev.nekaWins || 0) >= 1) pts += 15;
+  if (pts >= 80) return { letter: 'S+', label: 'LEGEND', cls: 'rank-s' };
+  if (pts >= 60) return { letter: 'S', label: 'PERFECT', cls: 'rank-s' };
+  if (pts >= 38) return { letter: 'A', label: 'GREAT', cls: 'rank-a' };
+  return { letter: 'B', label: 'GOOD', cls: 'rank-b' };
 }
 
 function openChekiBonus() {
@@ -845,6 +918,15 @@ function handleStageClear(ev) {
 
   const showResultCard = () => {
     setScreen('result');
+    const rank = computeLiveRank(ev);
+    const stamp = $('result-rank-stamp');
+    if (stamp) {
+      stamp.hidden = false;
+      stamp.className = `rank-stamp ${rank.cls}`;
+      $('result-rank-letter').textContent = rank.letter;
+      $('result-rank-label').textContent = rank.label;
+      if (save.settings.sound) audio?.cue('rank');
+    }
     $('result-eyebrow').textContent = `CH.${ch.number} LIVE CLEAR!`;
     $('result-title').textContent = ch.number === 30
       ? '👑 네카의 영원한 오시 등극!!'
@@ -853,7 +935,7 @@ function handleStageClear(ev) {
     $('result-grid').innerHTML = `
       <div class="stat-tile"><small>총 점수</small><strong>${ev.score.toLocaleString('ko-KR')}</strong></div>
       <div class="stat-tile"><small>입덕 관객</small><strong>${ev.fans}명</strong></div>
-      <div class="stat-tile"><small>최대 콤보</small><strong>${ev.maxCombo} COMBO</strong></div>
+      <div class="stat-tile"><small>최대 콤보 · 그레이즈</small><strong>${ev.maxCombo}C · ⚡${ev.grazeCount || 0}</strong></div>
       <div class="stat-tile"><small>체키 보너스</small><strong>${ev.chekiSnaps}장 (+${ev.chekiBonusScore})</strong></div>
     `;
     const unlockBox = $('result-unlock');
@@ -916,6 +998,8 @@ function handleStageFail(ev) {
   persist();
 
   setScreen('result');
+  const failStamp = $('result-rank-stamp');
+  if (failStamp) failStamp.hidden = true;
   $('result-eyebrow').textContent = ev.rivalTeamId ? (ev.reason === 'audience_lost' ? 'AUDIENCE SHARE LOST!' : 'RIVAL BATTLE DEFEAT') : ev.kind === 'tour' ? 'TOUR ENCORE FINISHED' : 'CONDITION EMPTY';
   $('result-title').textContent = ev.rivalTeamId
     ? (ev.reason === 'audience_lost' ? `${RIVAL_TEAMS[ev.rivalTeamId].name}에게 객석 완패…` : `${RIVAL_TEAMS[ev.rivalTeamId].name}에게 패배…`)
@@ -1472,9 +1556,12 @@ function openAlbumModal(tab = albumTab) {
       const o = OTAKU_TYPES[id];
       const aff = AFFINITIES[o.affinity];
       const found = save.foundOtaku.includes(id);
+      const thumbHtml = found && o.sprite
+        ? `<img src="${o.sprite}" alt="${o.name}">`
+        : (found ? (id === 'neka' ? '👑' : '🔦') : '❓');
       return `
         <article class="list-card ${found ? '' : 'locked'}">
-          <div class="card-thumb" style="border:2px solid ${o.color}">${found ? (id === 'neka' ? '👑' : '🔦') : '❓'}</div>
+          <div class="card-thumb" style="border:2px solid ${o.color}">${thumbHtml}</div>
           <div class="card-info">
             <span class="chip-tag" style="background:${o.color}">${o.badge}</span>
             <span class="chip-tag" style="background:${aff.color}">${aff.icon}${aff.name}</span>
@@ -1671,6 +1758,11 @@ window.addEventListener('keydown', e => {
     return;
   }
   if (screen === 'story' && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); story.advance(); return; }
+  if (screen === 'skill' && ['1', '2', '3'].includes(e.key)) {
+    const pick = engine.state.skillChoices[Number(e.key) - 1];
+    if (pick) engine.chooseEncoreSkill(pick.id);
+    return;
+  }
   if (screen === 'cheki' && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); triggerChekiTap(); return; }
   if (screen !== 'play') return;
   if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') engine.setKeyMove('left', true);

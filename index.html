@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko" data-app-version="4.0.0">
+<html lang="ko" data-app-version="5.0.0">
 <head>
   <meta charset="utf-8">
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
@@ -13,10 +13,10 @@
   <meta property="og:type" content="website">
   <title>츄시의 반짝 라이브 러시!</title>
   <link rel="icon" href="./assets/icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./styles.css?v=400">
+  <link rel="stylesheet" href="./styles.css?v=500">
   <link rel="preload" href="./assets/chusi.png" as="image">
-  <script src="./audio.js?v=400" defer></script>
-  <script type="module" src="./app.js?v=400"></script>
+  <script src="./audio.js?v=500" defer></script>
+  <script type="module" src="./app.js?v=500"></script>
 </head>
 <body>
   <main class="game-shell" id="game-shell" data-screen="home">
@@ -67,6 +67,7 @@
       <div class="dock-left">
         <div class="kb-chip" id="hud-kb">🔦 Lv.1 싱글 킹블</div>
         <div class="squad-chips" id="hud-squad"></div>
+        <div class="skill-mini-row" id="hud-skills" hidden></div>
       </div>
       <button class="burst-btn" id="burst-btn" type="button" aria-label="피버 버스트 발동">
         <span class="burst-ring" id="burst-ring"></span>
@@ -179,6 +180,16 @@
       </button>
     </section>
 
+    <!-- Roguelite 3-Choice Encore Skill Picker Overlay -->
+    <section class="screen skill-screen" id="skill-screen" hidden aria-label="앙코르 스킬 선택">
+      <div class="skill-panel">
+        <span class="panel-eyebrow">⚡ ENCORE SKILL UP!</span>
+        <h2>보스전 대비 앙코르 스킬 선택</h2>
+        <p class="panel-desc">이번 라이브에 장착할 스킬 카드 1장을 고르세요! (PC: 1 / 2 / 3)</p>
+        <div class="skill-card-list" id="skill-card-list"></div>
+      </div>
+    </section>
+
     <!-- Pause Overlay -->
     <section class="screen pause-screen" id="pause-screen" hidden aria-label="일시정지">
       <div class="card-panel">
@@ -204,6 +215,10 @@
         <h2 id="result-title">최고의 무대였어요!</h2>
         <div class="result-hero-row">
           <img src="./assets/chusi.png" id="result-img" class="result-idol" alt="츄시" draggable="false">
+          <div class="rank-stamp" id="result-rank-stamp" hidden>
+            <strong id="result-rank-letter">S+</strong>
+            <small id="result-rank-label">LEGEND</small>
+          </div>
         </div>
         <div class="result-grid" id="result-grid"></div>
         <div class="result-unlock" id="result-unlock" hidden></div>
