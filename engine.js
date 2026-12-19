@@ -89,6 +89,8 @@ export class LiveRushEngine {
     return {
       mode: 'idle',
       kind: 'story',
+      seasonId: null,
+      mountType: null,
       chapterIndex: 0,
       waveIndex: 0,
       tourRun: null,
@@ -589,6 +591,40 @@ export class LiveRushEngine {
     this.emit({ type: 'start', kind: 'boss_rush', round: 1, stage: s.stageConfig });
   }
 
+  startSeasonalStage(stageConfig, squadIds = ['chusi'], fortune = dailyFortune(), options = {}) {
+    if (!stageConfig) return;
+    const s = this.createEmptyState();
+    s.mode = 'play';
+    s.kind = 'seasonal';
+    s.seasonId = stageConfig.seasonId || 'christmas';
+    s.mountType = stageConfig.mountType || 'rudolph';
+    s.fortune = fortune || dailyFortune();
+    s.stageConfig = stageConfig;
+    const initialSquad = ['chusi'];
+    for (const id of squadIds) {
+      if (id !== 'chusi' && IDOLS[id] && !initialSquad.includes(id)) initialSquad.push(id);
+    }
+    s.squad = initialSquad.slice(0, 4);
+    if (stageConfig.boss?.rivalTeamId) {
+      s.rivalTeamId = stageConfig.boss.rivalTeamId;
+      s.rivalFeaturedBoss = stageConfig.boss.featuredBoss || RIVAL_TEAMS[stageConfig.boss.rivalTeamId]?.leader || null;
+    }
+    if (stageConfig.nekaConfig?.enabled) {
+      s.nekaSpawnTimer = Number(stageConfig.nekaConfig.firstDelay) || 12;
+      s.nekaZoneText = s.seasonId === 'christmas' ? '🎄 성야 특설 객석 탐색 중…' : '🌅 해돋이 객석 탐색 중…';
+    }
+    this.applyRegimeAndSynergies(s, options);
+    // Apply Special Sleigh Mount Perks!
+    s.regimeBonus.feverGainMult *= (stageConfig.mountFeverGainMult || 1.2);
+    s.regimeBonus.scoreMult *= (stageConfig.mountScoreMult || 1.2);
+    s.shield = Math.min(3, s.shield + 1);
+    s.kingbladeLv = Math.max(s.kingbladeLv, 2);
+    this.state = s;
+    this.triggerCutIn('chusi', `${stageConfig.mountName} 출격!!`, stageConfig.mountPerk || stageConfig.subtitle, stageConfig.theme.accent, 1.75);
+    this.showBanner(stageConfig.title, stageConfig.venue, stageConfig.theme.accent, 2.8);
+    this.emit({ type: 'start', kind: 'seasonal', seasonId: s.seasonId, mountType: s.mountType, stage: stageConfig });
+  }
+
   startBossFinisher() {
     const s = this.state;
     s.finisherDone = true;
@@ -870,7 +906,8 @@ export class LiveRushEngine {
         s.mode = 'clear';
         this.emit({
           type: 'stage_clear',
-          kind: s.kind, chapterIndex: s.chapterIndex, waveIndex: s.waveIndex,
+          kind: s.kind, seasonId: s.seasonId, mountType: s.mountType,
+          chapterIndex: s.chapterIndex, waveIndex: s.waveIndex,
           score: s.score, fans: s.fans, maxCombo: s.maxCombo,
           chekiCount: s.chekiCount, chekiSnaps: s.chekiSnaps, chekiBonusScore: s.chekiBonusScore,
           rivalTeamId: s.rivalTeamId, rivalFeaturedBoss: s.rivalFeaturedBoss,
@@ -1031,8 +1068,8 @@ export class LiveRushEngine {
       this.emit({ type: 'idol_join', idolId: idol.id });
     }
 
-    // Smooth 2D movement (left/right/up/down within lower combat arena)
-    const keySpeed = 430;
+    // Smooth 2D movement (left/right/up/down within lower combat arena, boosted on Special Sleigh Mount!)
+    const keySpeed = 430 * (s.mountType ? (s.stageConfig?.mountSpeedMult || 1.24) : 1);
     let kx = (s.moveRight ? 1 : 0) - (s.moveLeft ? 1 : 0);
     let ky = (s.moveDown ? 1 : 0) - (s.moveUp ? 1 : 0);
     if (kx !== 0 && ky !== 0) {
@@ -1395,20 +1432,23 @@ export class LiveRushEngine {
     };
 
     const y = s.playerY - 30;
+    const mountPal = s.mountType && Array.isArray(s.stageConfig?.mountBulletPalette) ? s.stageConfig.mountBulletPalette : null;
+    const mCol = (idx, fallback) => (mountPal ? mountPal[idx % mountPal.length] : fallback);
+    const mPierce = s.mountType ? 1 : 0;
     if (s.kingbladeLv === 1) {
-      spawnBullet(s.playerX, y, 0, -680, mainColor, 'chusi', { big: isBurst });
+      spawnBullet(s.playerX, y, 0, -680, mCol(0, mainColor), 'chusi', { big: isBurst, pierce: mPierce });
     } else if (s.kingbladeLv === 2) {
-      spawnBullet(s.playerX - 13, y, -16, -700, mainColor, 'chusi', { big: isBurst });
-      spawnBullet(s.playerX + 13, y, 16, -700, mainColor, 'chusi', { big: isBurst });
+      spawnBullet(s.playerX - 13, y, -16, -700, mCol(0, mainColor), 'chusi', { big: isBurst, pierce: mPierce });
+      spawnBullet(s.playerX + 13, y, 16, -700, mCol(1, mainColor), 'chusi', { big: isBurst, pierce: mPierce });
     } else if (s.kingbladeLv === 3) {
-      spawnBullet(s.playerX, y - 4, 0, -720, mainColor, 'chusi', { big: true });
-      spawnBullet(s.playerX - 16, y, -110, -680, '#ffe875', 'chusi', { big: isBurst });
-      spawnBullet(s.playerX + 16, y, 110, -680, '#ffe875', 'chusi', { big: isBurst });
+      spawnBullet(s.playerX, y - 4, 0, -720, mCol(0, mainColor), 'chusi', { big: true, pierce: mPierce });
+      spawnBullet(s.playerX - 16, y, -110, -680, mCol(1, '#ffe875'), 'chusi', { big: isBurst, pierce: mPierce });
+      spawnBullet(s.playerX + 16, y, 110, -680, mCol(2, '#ffe875'), 'chusi', { big: isBurst, pierce: mPierce });
     } else {
-      spawnBullet(s.playerX - 8, y - 4, -36, -750, '#ffd83b', 'chusi', { big: true });
-      spawnBullet(s.playerX + 8, y - 4, 36, -750, '#4de1d6', 'chusi', { big: true });
-      spawnBullet(s.playerX - 20, y, -155, -700, '#ff6ba9', 'chusi', { big: true });
-      spawnBullet(s.playerX + 20, y, 155, -700, '#b685ff', 'chusi', { big: true });
+      spawnBullet(s.playerX - 8, y - 4, -36, -750, mCol(0, '#ffd83b'), 'chusi', { big: true, pierce: mPierce });
+      spawnBullet(s.playerX + 8, y - 4, 36, -750, mCol(1, '#4de1d6'), 'chusi', { big: true, pierce: mPierce });
+      spawnBullet(s.playerX - 20, y, -155, -700, mCol(2, '#ff6ba9'), 'chusi', { big: true, pierce: mPierce });
+      spawnBullet(s.playerX + 20, y, 155, -700, mCol(3, '#b685ff'), 'chusi', { big: true, pierce: mPierce });
     }
 
     const positions = this.getFormationPositions();

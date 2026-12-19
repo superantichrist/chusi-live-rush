@@ -6,6 +6,7 @@ export class StoryPlayer {
     this.lines = [];
     this.index = 0;
     this.onDone = null;
+    this.chusiSpriteOverride = null;
     this.badgeEl = rootEl.querySelector('#story-chapter-tag');
     this.portraitEl = rootEl.querySelector('#story-portrait');
     this.avatarFallbackEl = rootEl.querySelector('#story-avatar-fallback');
@@ -22,6 +23,10 @@ export class StoryPlayer {
       this.advance();
     });
     this.skipBtn.addEventListener('click', () => this.finish());
+  }
+
+  setChusiSprite(src) {
+    this.chusiSpriteOverride = src || null;
   }
 
   play(tag, lines, onDone) {
@@ -46,11 +51,11 @@ export class StoryPlayer {
     }
     const idol = IDOLS[line.speaker];
     if (idol) {
-      this.portraitEl.src = idol.sprite;
-      this.portraitEl.alt = idol.name;
+      this.portraitEl.src = line.speaker === 'chusi' && this.chusiSpriteOverride ? this.chusiSpriteOverride : idol.sprite;
+      this.portraitEl.alt = line.name || idol.name;
       this.portraitEl.hidden = false;
       this.avatarFallbackEl.hidden = true;
-      this.speakerEl.textContent = `${idol.name} · ${idol.colorName}`;
+      this.speakerEl.textContent = `${line.name || idol.name} · ${idol.colorName}`;
       this.speakerEl.style.setProperty('--speaker-color', idol.color);
     } else if (line.speaker === 'neka') {
       this.portraitEl.src = './assets/otaku_neka.png';

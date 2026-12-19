@@ -271,6 +271,26 @@
       melo: [493.88, 587.33, 739.99, 0, 987.77, 880, 739.99, 587.33, 659.25, 739.99, 880, 0, 987.77, 1174.66, 987.77, 739.99],
       leadType: 'triangle',
       bassType: 'triangle'
+    },
+    xmas: {
+      // Twinkling Jingle-Bell Christmas Idol Synth Pop!
+      stepMs: 142,
+      fastMs: 120,
+      bass: [130.81, 130.81, 174.61, 174.61, 196.0, 196.0, 130.81, 196.0],
+      melo: [659.25, 659.25, 659.25, 0, 659.25, 659.25, 659.25, 0, 659.25, 783.99, 523.25, 587.33, 659.25, 0, 783.99, 1046.5],
+      leadType: 'triangle',
+      bassType: 'sine',
+      sleighBells: true
+    },
+    newyear: {
+      // Radiant Korean Pentatonic Sunrise Festival Idol Synth!
+      stepMs: 138,
+      fastMs: 116,
+      bass: [146.83, 146.83, 164.81, 196.0, 220.0, 196.0, 164.81, 146.83],
+      melo: [587.33, 659.25, 880.0, 987.77, 1174.66, 987.77, 880.0, 659.25, 783.99, 880.0, 1174.66, 1318.51, 1174.66, 987.77, 880.0, 587.33],
+      leadType: 'sine',
+      bassType: 'triangle',
+      festiveBell: true
     }
   };
 
@@ -289,9 +309,17 @@
       if (step === 4 || step === 12) {
         noise({ duration: 0.055, level: 0.06, type: 'bandpass', freq: 1750, q: 1.2 });
       }
-      // Crisp hi-hat on off-beats
+      // Crisp hi-hat (or twinkling sleigh bells for Christmas / chime for New Year!)
       if (step % 2 === 1) {
-        noise({ duration: 0.024, level: 0.032, type: 'highpass', freq: 5400, q: 1.5 });
+        if (track.sleighBells) {
+          noise({ duration: 0.042, level: 0.045, type: 'bandpass', freq: 6800, q: 2.2 });
+          tone({ duration: 0.055, freq: step % 4 === 1 ? 2637 : 3136, type: 'sine', level: 0.018 });
+        } else if (track.festiveBell && step % 4 === 3) {
+          tone({ duration: 0.09, freq: 1760, endFreq: 1765, type: 'sine', level: 0.022 });
+          noise({ duration: 0.024, level: 0.028, type: 'highpass', freq: 5200, q: 1.5 });
+        } else {
+          noise({ duration: 0.024, level: 0.032, type: 'highpass', freq: 5400, q: 1.5 });
+        }
       }
       // Driving synth bass
       if (step % 2 === 0) {

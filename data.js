@@ -579,7 +579,9 @@ export const GOODS_COLLECTION = Object.freeze([
   { id: 'eclipse_crown_cheki', name: '그랜드 아레나 왕좌 정복 체키', tag: '최종 전설', color: '#9d4edd', desc: 'CH.20 이클립스✦문을 넘어 지하돌 정점에 오른 전설의 왕관 체키!', equipLabel: '보스 +25% · 실드 +1', equipBonus: { bossDmgMult: 1.25, startShield: 1 } },
   { id: 'neka_radar_pass', name: '네카 VIP 백스테이지 패스', tag: '네카 쟁탈전', color: '#ffdf4d', desc: 'ACT 5에서 달빛 미궁 속 네카의 위치를 찾아낸 팀에게 수여된 VIP 패스!', equipLabel: '네카 화력 +35%', equipBonus: { nekaDmgMult: 1.35 } },
   { id: 'neka_golden_kb', name: '네카 친필 각인 황금 킹블', tag: '네카 한정', color: '#ff9e2c', desc: '시크릿 루프탑에서 네카가 직접 건넨 "NEKA ★ CHUSI" 각인 한정판 킹블!', equipLabel: '화력 +18% · 피버 +25%', equipBonus: { powerMult: 1.18, startFever: 25 } },
-  { id: 'neka_eternal_cheki', name: '네카×말랑☆스타즈 영원한 단오시 체키', tag: '시즌2 피날레', color: '#ffd83b', desc: 'CH.30 4팀 총력 쟁탈전 끝에 네카가 영원한 오시를 선언하며 남긴 전설의 체키!', equipLabel: '점수 +25% · 승부욕 +12%', equipBonus: { scoreMult: 1.25, gritBonus: 0.12 } }
+  { id: 'neka_eternal_cheki', name: '네카×말랑☆스타즈 영원한 단오시 체키', tag: '시즌2 피날레', color: '#ffd83b', desc: 'CH.30 4팀 총력 쟁탈전 끝에 네카가 영원한 오시를 선언하며 남긴 전설의 체키!', equipLabel: '점수 +25% · 승부욕 +12%', equipBonus: { scoreMult: 1.25, gritBonus: 0.12 } },
+  { id: 'xmas_rudolph_cheki', name: '🎄 산타 츄시 & 루돌프 성야 한정 체키', tag: '크리스마스 한정', color: '#ff4b6e', desc: '루돌프 썰매를 타고 눈꽃 성야 라이브를 돌파한 기념 크리스마스 한정 스페셜 체키!', equipLabel: '피버 +25% · 실드 +1', equipBonus: { feverGainMult: 1.25, startShield: 1 } },
+  { id: 'newyear_sunrise_cheki', name: '🌅 한복 츄시 황금 해돋이 복주머니 체키', tag: '신년 한정', color: '#ffd83b', desc: '황금 해돋이 구름 썰매로 새해 첫 일출 무대를 제패한 신년 한정 기념 체키!', equipLabel: '점수 +22% · 화력 +15%', equipBonus: { scoreMult: 1.22, powerMult: 1.15 } }
 ]);
 
 // Endgame 3-Round Consecutive Rival Boss Rush Configuration!

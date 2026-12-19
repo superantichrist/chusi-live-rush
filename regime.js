@@ -54,7 +54,7 @@ export function defaultSave() {
     version: 3,
     v2Migrated: true,
     v3Migrated: true,
-    settings: { sound: true, bgm: true, volume: 0.55, haptics: true },
+    settings: { sound: true, bgm: true, volume: 0.55, haptics: true, seasonTheme: 'auto' },
     unlockedIdols: ['chusi'],
     selectedSquad: ['chusi'],
     clearedChapters: [],
@@ -97,7 +97,9 @@ export function defaultSave() {
     bestBossRushScore: 0,
     bossRushClears: 0,
     // v8.0 My Livehouse (Facilities, Idle Dispatches & P2P Shared Directory)
-    house: defaultHouseState()
+    house: defaultHouseState(),
+    // v9.0 Seasonal Special Stage clears (Christmas Rudolph & New Year Sunrise)
+    seasonalClears: { christmas: 0, newyear: 0 }
   };
 }
 
@@ -113,6 +115,9 @@ export function migrateAndNormalizeSave(raw, todayKey = localDateKey()) {
   }
   if (Number.isFinite(raw.settings?.volume)) {
     base.settings.volume = Math.max(0, Math.min(1, raw.settings.volume));
+  }
+  if (['auto', 'christmas', 'newyear', 'default'].includes(raw.settings?.seasonTheme)) {
+    base.settings.seasonTheme = raw.settings.seasonTheme;
   }
   if (Array.isArray(raw.unlockedIdols)) {
     base.unlockedIdols = [...new Set(['chusi', ...raw.unlockedIdols.filter(id => IDOL_IDS.includes(id))])];
@@ -211,6 +216,12 @@ export function migrateAndNormalizeSave(raw, todayKey = localDateKey()) {
   if (Number.isFinite(raw.bestBossRushScore)) base.bestBossRushScore = Math.max(0, Math.floor(raw.bestBossRushScore));
   if (Number.isFinite(raw.bossRushClears)) base.bossRushClears = Math.max(0, Math.floor(raw.bossRushClears));
   base.house = normalizeHouseState(raw.house);
+  if (raw.seasonalClears && typeof raw.seasonalClears === 'object') {
+    base.seasonalClears = {
+      christmas: Math.max(0, Math.floor(Number(raw.seasonalClears.christmas) || 0)),
+      newyear: Math.max(0, Math.floor(Number(raw.seasonalClears.newyear) || 0))
+    };
+  }
 
   let migratedFromV1 = false;
   let migratedToV3 = false;

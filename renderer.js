@@ -51,8 +51,18 @@ export class StageRenderer {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.sprites = {};
+    this.seasonalSprites = {};
     this.otakuSprites = {};
     this.bgSprites = {};
+    this.activeSeason = 'default';
+    this.ambientMotes = Array.from({ length: 38 }, () => ({
+      x: Math.random() * STAGE_W,
+      y: Math.random() * STAGE_H,
+      r: 1.8 + Math.random() * 3.4,
+      spd: 24 + Math.random() * 44,
+      drift: (Math.random() - 0.5) * 28,
+      phase: Math.random() * Math.PI * 2
+    }));
     this.particles = [];
     this.shockwaves = [];
     this.afterimages = [];
@@ -88,7 +98,9 @@ export class StageRenderer {
       rainstreet: './assets/bg_rainstreet.jpg',
       taiban: './assets/bg_taiban.jpg',
       festival: './assets/bg_festival.jpg',
-      mainhall: './assets/bg_mainhall.jpg'
+      mainhall: './assets/bg_mainhall.jpg',
+      christmas: './assets/bg_christmas.jpg',
+      newyear: './assets/bg_newyear.jpg'
     };
     for (const [key, src] of Object.entries(bgAssetMap)) {
       const img = new Image();
@@ -96,6 +108,69 @@ export class StageRenderer {
       img.src = src;
       this.bgSprites[key] = img;
     }
+    const seasonalAssetMap = {
+      chusi_xmas: './assets/chusi_xmas.png',
+      chusi_rudolph: './assets/chusi_rudolph.png',
+      chusi_newyear: './assets/chusi_newyear.png',
+      chusi_newyear_ride: './assets/chusi_newyear_ride.png'
+    };
+    for (const [key, src] of Object.entries(seasonalAssetMap)) {
+      const img = new Image();
+      img.decoding = 'async';
+      img.src = src;
+      this.seasonalSprites[key] = img;
+    }
+  }
+
+  setActiveSeason(seasonId) {
+    this.activeSeason = seasonId || 'default';
+  }
+
+  getChusiSprite(s) {
+    if (s?.mountType === 'rudolph') return this.seasonalSprites.chusi_rudolph || this.sprites.chusi;
+    if (s?.mountType === 'sunrise_sleigh') return this.seasonalSprites.chusi_newyear_ride || this.sprites.chusi;
+    if (this.activeSeason === 'christmas') return this.seasonalSprites.chusi_xmas || this.sprites.chusi;
+    if (this.activeSeason === 'newyear') return this.seasonalSprites.chusi_newyear || this.sprites.chusi;
+    return this.sprites.chusi;
+  }
+
+  drawSeasonalAmbience(ctx, s, dt) {
+    const mode = s?.stageConfig?.theme?.style === 'christmas' || this.activeSeason === 'christmas'
+      ? 'christmas'
+      : (s?.stageConfig?.theme?.style === 'newyear' || this.activeSeason === 'newyear')
+        ? 'newyear'
+        : null;
+    if (!mode) return;
+
+    ctx.save();
+    for (const m of this.ambientMotes) {
+      if (mode === 'christmas') {
+        m.y += m.spd * dt;
+        m.x += (m.drift + Math.sin(this.time * 1.6 + m.phase) * 18) * dt;
+        if (m.y > STAGE_H + 12) { m.y = -12; m.x = Math.random() * STAGE_W; }
+        if (m.x < -12) m.x = STAGE_W + 12;
+        if (m.x > STAGE_W + 12) m.x = -12;
+        ctx.globalAlpha = 0.52 + 0.32 * Math.sin(this.time * 2.5 + m.phase);
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
+        ctx.fill();
+        if (m.r > 3.7) {
+          drawStar(ctx, m.x, m.y, m.r * 1.4, 'rgba(210, 245, 255, 0.85)');
+        }
+      } else {
+        // New Year: gently rising golden sunrise embers & lucky petals!
+        m.y -= m.spd * 0.72 * dt;
+        m.x += (m.drift * 0.65 + Math.cos(this.time * 1.4 + m.phase) * 16) * dt;
+        if (m.y < -12) { m.y = STAGE_H + 12; m.x = Math.random() * STAGE_W; }
+        if (m.x < -12) m.x = STAGE_W + 12;
+        if (m.x > STAGE_W + 12) m.x = -12;
+        ctx.globalAlpha = 0.45 + 0.35 * Math.sin(this.time * 3 + m.phase);
+        const col = m.phase > 3.14 ? '#ffd83b' : m.phase > 1.5 ? '#ff9e5e' : '#ff6ba9';
+        drawStar(ctx, m.x, m.y, m.r * 1.35, col);
+      }
+    }
+    ctx.restore();
   }
 
   getOtakuSprite(o) {
@@ -229,6 +304,7 @@ export class StageRenderer {
 
     if (s.mode === 'idle') {
       this.drawIdleShowcase(ctx);
+      this.drawSeasonalAmbience(ctx, s, dt);
       ctx.restore();
       return;
     }
@@ -270,10 +346,11 @@ export class StageRenderer {
     this.drawPopups(ctx, s);
 
     // 12. Full-width Anime Cut-In & Stage Banners
-    if (s.cutIn) this.drawCutIn(ctx, s.cutIn);
+    if (s.cutIn) this.drawCutIn(ctx, s.cutIn, s);
     if (s.bannerTimer > 0 && !s.cutIn) this.drawBanner(ctx, s);
 
-    // 13. UO / Fever / Heat-Tier Vignette & Speedlines
+    // 13. UO / Fever / Heat-Tier Vignette & Speedlines + Seasonal Snow/Sunrise Ambience
+    this.drawSeasonalAmbience(ctx, s, dt);
     if (s.uoTimer > 0 || s.feverTimer > 0 || s.heatTier >= 2) this.drawBurstOverlay(ctx, s);
 
     ctx.restore();
@@ -305,7 +382,11 @@ export class StageRenderer {
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, STAGE_W, STAGE_H);
 
-    const venueImg = this.bgSprites[theme.style] || this.bgSprites.basement;
+    const idleSeasonStyle = s.mode === 'idle' && (this.activeSeason === 'christmas' || this.activeSeason === 'newyear')
+      ? this.activeSeason
+      : null;
+    const venueKey = idleSeasonStyle || theme.style;
+    const venueImg = this.bgSprites[venueKey] || this.bgSprites.basement;
     if (venueImg && venueImg.complete && venueImg.naturalWidth > 0) {
       ctx.save();
       const zoom = 1.03 + beatPulse * 0.018;
@@ -1443,17 +1524,33 @@ export class StageRenderer {
 
     for (const pos of ordered) {
       const idol = IDOLS[pos.id];
-      const bob = Math.sin(this.time * 11 + (pos.lead ? 0 : 1.7)) * 4;
-      const tilt = Math.max(-0.2, Math.min(0.2, s.playerVx * 0.00048));
-      const size = pos.lead ? 90 : 72;
+      const isSleighLead = pos.lead && Boolean(s.mountType);
+      const bob = Math.sin(this.time * (isSleighLead ? 8.5 : 11) + (pos.lead ? 0 : 1.7)) * (isSleighLead ? 5.5 : 4);
+      const tilt = Math.max(-0.22, Math.min(0.22, s.playerVx * (isSleighLead ? 0.00058 : 0.00048)));
+      const size = isSleighLead ? 124 : pos.lead ? 92 : 72;
 
       ctx.save();
       ctx.translate(pos.x, pos.y + bob);
 
+      // Special Rudolph / Sunrise Cloud Sleigh glowing jet wake underneath!
+      if (isSleighLead) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const trailCol = s.mountType === 'rudolph' ? 'rgba(255, 75, 110, 0.45)' : 'rgba(255, 216, 59, 0.52)';
+        const trailGrad = ctx.createRadialGradient(0, size * 0.38, 6, 0, size * 0.42, size * 0.62);
+        trailGrad.addColorStop(0, trailCol);
+        trailGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+        ctx.fillStyle = trailGrad;
+        ctx.beginPath();
+        ctx.ellipse(0, size * 0.4, size * 0.58, size * 0.24, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
       // Luminous concert spotlight pedestal beneath boots
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      ctx.fillStyle = idol.color;
+      ctx.fillStyle = isSleighLead ? (s.mountType === 'rudolph' ? '#ff4b6e' : '#ffd83b') : idol.color;
       ctx.globalAlpha = (blink ? 0.16 : 0.34);
       ctx.beginPath();
       ctx.ellipse(0, size * 0.44, size * 0.46, size * 0.15, 0, 0, Math.PI * 2);
@@ -1463,7 +1560,7 @@ export class StageRenderer {
 
       ctx.rotate(tilt);
 
-      const img = this.sprites[pos.id];
+      const img = pos.id === 'chusi' ? this.getChusiSprite(s) : this.sprites[pos.id];
       if (img && img.complete && img.naturalWidth > 0) {
         const aspect = img.naturalWidth / img.naturalHeight;
         const dh = size;
@@ -1574,7 +1671,7 @@ export class StageRenderer {
     }
   }
 
-  drawCutIn(ctx, cutIn) {
+  drawCutIn(ctx, cutIn, s = null) {
     // Full-width Diagonal Anime Idol Cut-In Banner!!
     const prog = 1 - cutIn.timer / Math.max(0.01, cutIn.maxTimer);
     const enter = Math.min(1, prog / 0.16);
@@ -1617,7 +1714,7 @@ export class StageRenderer {
       ctx.stroke();
     }
     // Dramatic Idol 3D Chibi Portrait sliding in from left!
-    const img = this.sprites[cutIn.idolId];
+    const img = cutIn.idolId === 'chusi' ? this.getChusiSprite(s) : this.sprites[cutIn.idolId];
     if (img && img.complete && img.naturalWidth > 0) {
       const dh = 136;
       const dw = dh * (img.naturalWidth / img.naturalHeight);

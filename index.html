@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko" data-app-version="8.0.0">
+<html lang="ko" data-app-version="9.0.0">
 <head>
   <meta charset="utf-8">
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
@@ -17,10 +17,10 @@
   <title>츄시의 반짝 라이브 러시!</title>
   <link rel="icon" href="./assets/app-icon.png" type="image/png">
   <link rel="apple-touch-icon" href="./assets/app-icon.png">
-  <link rel="stylesheet" href="./styles.css?v=800">
+  <link rel="stylesheet" href="./styles.css?v=900">
   <link rel="preload" href="./assets/chusi.png" as="image">
-  <script src="./audio.js?v=800" defer></script>
-  <script type="module" src="./app.js?v=800"></script>
+  <script src="./audio.js?v=900" defer></script>
+  <script type="module" src="./app.js?v=900"></script>
 </head>
 <body>
   <main class="game-shell" id="game-shell" data-screen="home">
@@ -103,8 +103,9 @@
       </button>
 
       <div class="home-title-block">
-        <h1><span>츄시의</span> 반짝 라이브 러시!</h1>
-        <p class="home-sub">점프는 안녕! 킹블·오타 입덕·동료 합동 피버로 만석 라이브까지!</p>
+        <button class="season-pill" id="home-season-btn" type="button">🎄 X-MAS 특집 (~12/26 KST) · 테마/스테이지</button>
+        <h1><span id="home-title-prefix">츄시의</span> 반짝 라이브 러시!</h1>
+        <p class="home-sub" id="home-sub">점프는 안녕! 킹블·오타 입덕·동료 합동 피버로 만석 라이브까지!</p>
         <button class="fortune-pill" id="home-fortune-btn" type="button">
           <span class="fortune-dot" id="fortune-dot"></span>
           <span id="home-fortune-text">오늘의 라이브 운세 불러오는 중…</span>
@@ -120,6 +121,14 @@
       </div>
 
       <div class="home-dock">
+        <button class="btn btn-season" id="season-play-btn" type="button">
+          <img src="./assets/chusi_rudolph.png" id="season-btn-thumb" class="season-btn-thumb" alt="시즌 썰매" draggable="false">
+          <span class="season-btn-copy">
+            <span class="btn-main" id="season-play-label">🦌 특별 스테이지 · 루돌프 썰매 질주!</span>
+            <span class="btn-sub" id="season-play-sub">산타 츄시가 루돌프를 타고 선물 레스 배달!</span>
+          </span>
+        </button>
+
         <button class="btn btn-primary" id="story-play-btn" type="button">
           <span class="btn-main" id="story-play-label">▶ 스토리 라이브 시작 · CH.1</span>
           <span class="btn-sub" id="story-play-sub">홍대 지하 2층, 관객은 딱 세 명</span>

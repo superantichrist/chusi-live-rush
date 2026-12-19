@@ -2368,3 +2368,131 @@ body {
   opacity: 0.45;
   cursor: not-allowed;
 }
+
+/* ==================== SEASONAL THEMES: CHRISTMAS & NEW YEAR (v9.0) ==================== */
+.season-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1.5px solid rgba(255, 224, 102, 0.72);
+  background: linear-gradient(135deg, rgba(214, 40, 72, 0.85), rgba(24, 114, 72, 0.85));
+  color: #fffbe6;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 900;
+  padding: 4px 12px;
+  border-radius: 999px;
+  margin-bottom: 5px;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(255, 75, 110, 0.35);
+}
+
+.season-pill:active {
+  transform: scale(0.96);
+}
+
+.btn-season {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  text-align: left;
+  gap: 10px;
+  padding: 8px 12px;
+  background: linear-gradient(135deg, #d62848 0%, #ff5a79 48%, #1d8a56 100%);
+  color: #fff;
+  border: 1.5px solid rgba(255, 232, 130, 0.85);
+  box-shadow: 0 8px 22px rgba(214, 40, 72, 0.45);
+}
+
+.btn-season .btn-main {
+  font-size: 14px;
+  color: #fffef2;
+  text-shadow: 0 1px 4px rgba(28, 6, 16, 0.65);
+}
+
+.btn-season .btn-sub {
+  font-size: 11px;
+  color: #fff1c9;
+}
+
+.season-btn-thumb {
+  width: 48px;
+  height: 48px;
+  object-fit: contain;
+  flex-shrink: 0;
+  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.45));
+  animation: idolBob 2s ease-in-out infinite;
+}
+
+.season-btn-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+/* Christmas Theme Accent Overrides (~12/26 KST) */
+.game-shell[data-season="christmas"] .home-title-block h1 span {
+  color: #ff6b8b;
+  text-shadow: 0 0 18px rgba(255, 75, 110, 0.72);
+}
+
+.game-shell[data-season="christmas"] .showcase-halo {
+  background: radial-gradient(circle, rgba(255, 75, 110, 0.42) 0%, rgba(56, 239, 125, 0.24) 48%, rgba(255, 224, 102, 0) 74%);
+}
+
+/* New Year Sunrise Theme Accent Overrides (12/27~ KST) */
+.game-shell[data-season="newyear"] .season-pill {
+  background: linear-gradient(135deg, rgba(255, 107, 43, 0.9), rgba(186, 28, 76, 0.9));
+  border-color: #ffe875;
+  box-shadow: 0 4px 16px rgba(255, 152, 43, 0.42);
+}
+
+.game-shell[data-season="newyear"] .btn-season {
+  background: linear-gradient(135deg, #c9184a 0%, #ff7b3b 54%, #ffd83b 100%);
+  border-color: #fff3b0;
+  box-shadow: 0 8px 24px rgba(255, 123, 59, 0.46);
+}
+
+.game-shell[data-season="newyear"] .btn-season .btn-main {
+  color: #fff;
+  text-shadow: 0 2px 6px rgba(58, 10, 24, 0.7);
+}
+
+.game-shell[data-season="newyear"] .btn-season .btn-sub {
+  color: #fff7dd;
+}
+
+.game-shell[data-season="newyear"] .home-title-block h1 span {
+  color: #ffd83b;
+  text-shadow: 0 0 18px rgba(255, 123, 59, 0.8);
+}
+
+.game-shell[data-season="newyear"] .showcase-halo {
+  background: radial-gradient(circle, rgba(255, 216, 59, 0.48) 0%, rgba(255, 107, 75, 0.28) 50%, rgba(255, 107, 169, 0) 75%);
+}
+
+.season-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-radius: 16px;
+  padding: 12px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1.5px solid rgba(255, 216, 59, 0.35);
+}
+
+.season-card-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.season-card-head img {
+  width: 66px;
+  height: 66px;
+  object-fit: contain;
+  flex-shrink: 0;
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.5));
+}

@@ -68,6 +68,15 @@ import {
   visitRemoteHouse,
   receiveHouseVisit
 } from './house.js';
+import {
+  SEASON_CONFIGS,
+  resolveActiveSeason,
+  getAutoSeasonId,
+  getSeasonConfig,
+  getChusiSpriteForSeason,
+  getSpecialStageForSeason,
+  getSeasonScheduleHint
+} from './season.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -126,6 +135,53 @@ let regimeTab = 'deck';
 let chapterAct = 1;
 let resultPrimaryAction = null;
 let resultSecondaryAction = null;
+
+function activeSeasonId() {
+  return resolveActiveSeason(save.settings?.seasonTheme || 'auto', new Date());
+}
+
+function chusiSprite() {
+  return getChusiSpriteForSeason(activeSeasonId());
+}
+
+function idolSprite(id) {
+  if (id === 'chusi') return chusiSprite();
+  return IDOLS[id]?.sprite || './assets/chusi.png';
+}
+
+function applySeasonalTheme() {
+  const sid = activeSeasonId();
+  const cfg = getSeasonConfig(sid);
+  const shell = $('game-shell');
+  if (shell) shell.dataset.season = sid;
+  renderer.setActiveSeason(sid);
+  story.setChusiSprite(cfg.chusiSkin);
+
+  const prefixEl = $('home-title-prefix');
+  if (prefixEl) prefixEl.textContent = cfg.homeTitlePrefix || '츄시의';
+  const subEl = $('home-sub');
+  if (subEl) subEl.textContent = cfg.homeSub;
+
+  const pill = $('home-season-btn');
+  if (pill) {
+    const autoId = getAutoSeasonId(new Date());
+    const overrideTag = save.settings?.seasonTheme && save.settings.seasonTheme !== 'auto' ? ' (수동)' : '';
+    pill.textContent = `${cfg.shortBadge}${overrideTag} · 테마/특집 ▸`;
+    pill.hidden = false;
+  }
+
+  const playBtn = $('season-play-btn');
+  const stageSid = sid === 'newyear' ? 'newyear' : 'christmas';
+  const stageCfg = SEASON_CONFIGS[stageSid];
+  if (playBtn && stageCfg) {
+    $('season-btn-thumb').src = stageCfg.rideSkin;
+    $('season-play-label').textContent = stageCfg.buttonLabel;
+    const clears = save.seasonalClears?.[stageSid] || 0;
+    $('season-play-sub').textContent = clears > 0
+      ? `✨ ${clears}회 완주 · ${stageCfg.specialStage.mountName} 특급 질주!`
+      : stageCfg.buttonSub;
+  }
+}
 
 function persist() {
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (_) {}
@@ -355,6 +411,7 @@ function hasAffordableRecruit() {
 function updateHome() {
   ensureDaily();
   syncUnlockedList(save);
+  applySeasonalTheme();
   const f = dailyFortune();
   $('fortune-dot').style.background = f.color;
   $('fortune-dot').style.boxShadow = `0 0 10px ${f.color}`;
@@ -421,7 +478,7 @@ function updateHome() {
   if (others[2]) ordered.push({ id: others[2], cls: 'side' });
 
   showcase.innerHTML = ordered
-    .map(m => `<img src="${IDOLS[m.id].sprite}" class="hero-idol ${m.cls}" alt="${IDOLS[m.id].name}" draggable="false">`)
+    .map(m => `<img src="${idolSprite(m.id)}" class="hero-idol ${m.cls}" alt="${IDOLS[m.id].name}" draggable="false">`)
     .join('');
 }
 
@@ -430,9 +487,11 @@ function updatePlayHUD() {
   const shortVenue = (s.stageConfig.venue || '').split('·')[0].trim();
   const stageName = s.kind === 'story'
     ? `CH.${s.stageConfig.number} ${shortVenue}`
-    : s.kind === 'boss_rush'
-      ? `🔥 RUSH ${s.bossRushRound + 1}/3 · ${s.bossRushTotalTime.toFixed(1)}s`
-      : s.stageConfig.title;
+    : s.kind === 'seasonal'
+      ? `${s.stageConfig.mountName || '특집'} · ${s.stageConfig.number}`
+      : s.kind === 'boss_rush'
+        ? `🔥 RUSH ${s.bossRushRound + 1}/3 · ${s.bossRushTotalTime.toFixed(1)}s`
+        : s.stageConfig.title;
   $('hud-stage').textContent = stageName;
   const fullHearts = '♥'.repeat(Math.max(0, s.hp));
   const emptyHearts = '♡'.repeat(Math.max(0, s.maxHp - s.hp));
@@ -516,7 +575,10 @@ function updatePlayHUD() {
 
   const kbNames = ['', '🔦 Lv.1 싱글 킹블', '🔦 Lv.2 더블 킹블', '✨ Lv.3 3갈래 킹블', '🌈 Lv.4 레인보우 MAX'];
   const kbEl = $('hud-kb');
-  kbEl.textContent = s.frontRowHot ? `⚡ 최전열 ×1.25 · ${kbNames[s.kingbladeLv] || kbNames[1]}` : (kbNames[s.kingbladeLv] || kbNames[1]);
+  const mountPrefix = s.mountType ? `${s.stageConfig?.mountName || '썰매'} · ` : '';
+  kbEl.textContent = s.frontRowHot
+    ? `⚡ 최전열 ×1.25 · ${mountPrefix}${kbNames[s.kingbladeLv] || kbNames[1]}`
+    : `${mountPrefix}${kbNames[s.kingbladeLv] || kbNames[1]}`;
   kbEl.classList.toggle('is-front-hot', Boolean(s.frontRowHot));
 
   const activeIds = [...s.squad];
@@ -545,16 +607,19 @@ function updatePlayHUD() {
   $('burst-label').textContent = s.uoTimer > 0 ? 'UO!!' : s.feverTimer > 0 ? 'FEVER!' : ready ? '터치!' : 'FEVER';
   $('burst-pct').textContent = activeBurst ? `${Math.max(s.uoTimer, s.feverTimer).toFixed(1)}s` : `${feverPct}%`;
 
-  // Dynamic 4-theme BGM Switching (Live vs Cyber/Rock/Eclipse Boss!)
-  const bgmTheme = !s.bossActive
-    ? 'live'
-    : s.rivalTeamId === 'neon_blade'
-      ? 'boss_cyber'
-      : s.rivalTeamId === 'crimson_hearts'
-        ? 'boss_rock'
-        : s.rivalTeamId === 'eclipse_moon'
-          ? 'boss_eclipse'
-          : 'live';
+  // Dynamic 6-theme BGM Switching (Seasonal Xmas/NewYear vs Live vs Cyber/Rock/Eclipse Boss!)
+  const curSeason = activeSeasonId();
+  const bgmTheme = s.kind === 'seasonal'
+    ? (s.seasonId === 'newyear' ? 'newyear' : 'xmas')
+    : !s.bossActive
+      ? (curSeason === 'christmas' ? 'xmas' : curSeason === 'newyear' ? 'newyear' : 'live')
+      : s.rivalTeamId === 'neon_blade'
+        ? 'boss_cyber'
+        : s.rivalTeamId === 'crimson_hearts'
+          ? 'boss_rock'
+          : s.rivalTeamId === 'eclipse_moon'
+            ? 'boss_eclipse'
+            : 'live';
   audio?.setBgmTheme?.(bgmTheme);
   audio?.setBgmFast(s.uoTimer > 0 || s.feverTimer > 0 || s.mixTimer > 0 || s.bossPhase >= 3);
 }
@@ -748,8 +813,13 @@ function onEngineEvent(ev) {
     persist();
   }
   if (ev.type === 'stage_clear') {
-    const ch = CHAPTERS[ev.chapterIndex];
-    if (ch) relay.publishEvent('stage_clear', `🎉 CH.${ch.number} 클리어! (${ev.score.toLocaleString('ko-KR')}점)`, { score: ev.score });
+    if (ev.kind === 'seasonal') {
+      const sCfg = SEASON_CONFIGS[ev.seasonId] || SEASON_CONFIGS.christmas;
+      relay.publishEvent('stage_clear', `${sCfg.specialStage.mountName} 특집 클리어!! (${ev.score.toLocaleString('ko-KR')}점)`, { score: ev.score });
+    } else {
+      const ch = CHAPTERS[ev.chapterIndex];
+      if (ch) relay.publishEvent('stage_clear', `🎉 CH.${ch.number} 클리어! (${ev.score.toLocaleString('ko-KR')}점)`, { score: ev.score });
+    }
     handleStageClear(ev);
   }
   if (ev.type === 'stage_fail') handleStageFail(ev);
@@ -822,6 +892,34 @@ function launchBossRush() {
   setTimeout(() => { if (screen === 'play') $('drag-hint').hidden = true; }, 2400);
 }
 
+function launchSeasonalStage(seasonId = null, playIntro = true) {
+  closeModal();
+  const sid = seasonId === 'newyear' || seasonId === 'christmas'
+    ? seasonId
+    : (activeSeasonId() === 'newyear' ? 'newyear' : 'christmas');
+  const sCfg = SEASON_CONFIGS[sid];
+  const stageCfg = sCfg.specialStage;
+  story.setChusiSprite(sCfg.chusiSkin);
+
+  const begin = () => {
+    activateAudio(true);
+    audio?.setBgmTheme?.(sCfg.bgmTheme);
+    const opts = buildRunOptions();
+    engine.startSeasonalStage(stageCfg, save.selectedSquad, dailyFortune(), opts);
+    setScreen('play');
+    updatePlayHUD();
+    $('drag-hint').hidden = false;
+    setTimeout(() => { if (screen === 'play') $('drag-hint').hidden = true; }, 3200);
+  };
+
+  if (playIntro && stageCfg.intro?.length) {
+    setScreen('story');
+    story.play(`${sCfg.label} · ${stageCfg.mountName}`, stageCfg.intro, begin);
+  } else {
+    begin();
+  }
+}
+
 function openFinisherOverlay(fin) {
   if (!fin) return;
   $('finisher-call-text').textContent = fin.calls[0] || '타이가!!';
@@ -891,7 +989,9 @@ function computeLiveRank(ev) {
 
 function openChekiBonus() {
   setScreen('cheki');
-  $('cheki-photo-img').src = IDOLS.chusi.sprite;
+  $('cheki-photo-img').src = engine.state.mountType
+    ? (SEASON_CONFIGS[engine.state.seasonId]?.rideSkin || chusiSprite())
+    : chusiSprite();
   $('cheki-pose-label').textContent = '화면을 연타해서 체키 찰칵! 💛';
   $('cheki-snaps-label').textContent = '촬영 0장';
   $('cheki-bonus-label').textContent = '+0 PT';
@@ -903,7 +1003,9 @@ function triggerChekiTap() {
   if (!res) return;
   const squad = engine.state.squad;
   const idolId = squad[res.snaps % squad.length];
-  $('cheki-photo-img').src = IDOLS[idolId].sprite;
+  $('cheki-photo-img').src = idolId === 'chusi' && engine.state.mountType
+    ? (SEASON_CONFIGS[engine.state.seasonId]?.rideSkin || chusiSprite())
+    : idolSprite(idolId);
   $('cheki-pose-label').textContent = `${IDOLS[idolId].name}: ${res.pose.label} ${res.pose.emoji}`;
   $('cheki-snaps-label').textContent = `촬영 ${res.snaps}장`;
   $('cheki-bonus-label').textContent = `+${engine.state.chekiBonusScore.toLocaleString('ko-KR')} PT`;
@@ -1035,12 +1137,42 @@ function handleStageClear(ev) {
   checkScoreMilestones(save.bestScore);
 
   const ch = CHAPTERS[ev.chapterIndex];
+  const sCfg = ev.kind === 'seasonal' ? (SEASON_CONFIGS[ev.seasonId] || SEASON_CONFIGS.christmas) : null;
   const unlockNotes = [];
-  const spGain = ev.kind === 'boss_rush' ? 150 : (ev.rivalTeamId ? 45 : 25) + (ev.finisherPerfects || 0) * 10;
+  const spGain = ev.kind === 'seasonal'
+    ? (sCfg?.specialStage?.rewardSp || 120) + (ev.finisherPerfects || 0) * 15
+    : ev.kind === 'boss_rush'
+      ? 150
+      : (ev.rivalTeamId ? 45 : 25) + (ev.finisherPerfects || 0) * 10;
   save.starPoints = (save.starPoints || 0) + spGain;
   unlockNotes.push(`⭐ 육성 스타 포인트 +${spGain} SP 획득! (보유 ${save.starPoints} SP)`);
 
-  if (ev.kind === 'boss_rush') {
+  if (ev.kind === 'seasonal' && sCfg) {
+    if (!save.seasonalClears) save.seasonalClears = { christmas: 0, newyear: 0 };
+    const prevClears = save.seasonalClears[sCfg.id] || 0;
+    save.seasonalClears[sCfg.id] = prevClears + 1;
+    if (prevClears === 0 && sCfg.specialStage.rewardTicket) {
+      grantScoutTickets(sCfg.specialStage.rewardTicket, `${sCfg.label} 특별 스테이지 최초 완주!`);
+      unlockNotes.push(`🎫 스카우트 티켓 +${sCfg.specialStage.rewardTicket} 획득!`);
+    }
+    if (sCfg.specialStage.rewardGoodsId) {
+      recordDiscovery('goods', sCfg.specialStage.rewardGoodsId);
+      const g = GOODS_COLLECTION.find(x => x.id === sCfg.specialStage.rewardGoodsId);
+      if (g) unlockNotes.push(`📸 시즌 한정 체키 획득: ${g.name}`);
+    }
+    if (ev.rivalTeamId && save.rivalTeams?.[ev.rivalTeamId]) {
+      save.rivalTeams[ev.rivalTeamId].lossesAgainstUs++;
+    }
+  }
+
+  if (ev.kind === 'seasonal') {
+    const sid = engine.state.seasonId || 'christmas';
+    const sCfg = SEASON_CONFIGS[sid] || SEASON_CONFIGS.christmas;
+    $('result-primary-btn').textContent = `${sCfg.specialStage.mountName} 다시 출발!`;
+    $('result-secondary-btn').textContent = '🎄/🌅 시즌 특집 허브';
+    resultPrimaryAction = () => launchSeasonalStage(sid, false);
+    resultSecondaryAction = () => { goHome(); openSeasonHubModal(); };
+  } else if (ev.kind === 'boss_rush') {
     save.bossRushClears = (save.bossRushClears || 0) + 1;
     save.bestBossRushScore = Math.max(save.bestBossRushScore || 0, ev.score);
     if (ev.bossRushTime && (!save.bestBossRushTime || ev.bossRushTime < save.bestBossRushTime)) {
@@ -1101,13 +1233,23 @@ function handleStageClear(ev) {
       $('result-rank-label').textContent = rank.label;
       if (save.settings.sound) audio?.cue('rank');
     }
-    $('result-eyebrow').textContent = ev.kind === 'boss_rush' ? '🔥 BOSS RUSH ALL CLEAR!!' : `CH.${ch.number} LIVE CLEAR!`;
-    $('result-title').textContent = ev.kind === 'boss_rush'
-      ? `3대 라이벌 제패! (${ev.bossRushTime || 0}초)`
-      : ch.number === 30
-        ? '👑 네카의 영원한 오시 등극!!'
-        : ch.number === 20 ? '그랜드 아레나 전설의 챔피언!!' : `${ch.title} 클리어!`;
-    $('result-img').src = (ev.kind === 'story' && ch?.unlockIdol) ? IDOLS[ch.unlockIdol].sprite : IDOLS.chusi.sprite;
+    $('result-eyebrow').textContent = ev.kind === 'seasonal'
+      ? `${sCfg.label} SPECIAL CLEAR!!`
+      : ev.kind === 'boss_rush'
+        ? '🔥 BOSS RUSH ALL CLEAR!!'
+        : `CH.${ch.number} LIVE CLEAR!`;
+    $('result-title').textContent = ev.kind === 'seasonal'
+      ? `${sCfg.specialStage.mountName} 대성공!!`
+      : ev.kind === 'boss_rush'
+        ? `3대 라이벌 제패! (${ev.bossRushTime || 0}초)`
+        : ch.number === 30
+          ? '👑 네카의 영원한 오시 등극!!'
+          : ch.number === 20 ? '그랜드 아레나 전설의 챔피언!!' : `${ch.title} 클리어!`;
+    $('result-img').src = ev.kind === 'seasonal'
+      ? sCfg.rideSkin
+      : (ev.kind === 'story' && ch?.unlockIdol)
+        ? idolSprite(ch.unlockIdol)
+        : chusiSprite();
     $('result-grid').innerHTML = `
       <div class="stat-tile"><small>총 점수</small><strong>${ev.score.toLocaleString('ko-KR')}</strong></div>
       <div class="stat-tile"><small>입덕 관객</small><strong>${ev.fans}명</strong></div>
@@ -1122,7 +1264,12 @@ function handleStageClear(ev) {
       unlockBox.hidden = true;
     }
 
-    if (ev.kind === 'boss_rush') {
+    if (ev.kind === 'seasonal' && sCfg) {
+      $('result-primary-btn').textContent = `${sCfg.specialStage.mountName} 한 번 더 질주!`;
+      $('result-secondary-btn').textContent = '🎄/🌅 다른 시즌 특집 보기';
+      resultPrimaryAction = () => launchSeasonalStage(sCfg.id, false);
+      resultSecondaryAction = () => { goHome(); openSeasonHubModal(); };
+    } else if (ev.kind === 'boss_rush') {
       $('result-primary-btn').textContent = '🔥 보스 러시 신기록 재도전!';
       $('result-secondary-btn').textContent = '💎 아이돌 육성 · 굿즈 장착';
       resultPrimaryAction = () => launchBossRush();
@@ -1148,7 +1295,11 @@ function handleStageClear(ev) {
     showResultCard();
   };
 
-  if (ev.kind === 'story' && ch?.postStory?.length) {
+  if (ev.kind === 'seasonal' && sCfg?.specialStage?.outro?.length) {
+    setScreen('story');
+    story.setChusiSprite(sCfg.chusiSkin);
+    story.play(`${sCfg.label} 엔딩 앙코르`, sCfg.specialStage.outro, maybeNegotiateThenResult);
+  } else if (ev.kind === 'story' && ch?.postStory?.length) {
     setScreen('story');
     story.play(`CH.${ch.number} 라이브 뒷풀이`, ch.postStory, maybeNegotiateThenResult);
   } else {
@@ -1162,7 +1313,7 @@ function handleStageFail(ev) {
   checkScoreMilestones(save.bestScore);
 
   let defeatNote = '';
-  if (ev.rivalTeamId && RIVAL_TEAMS[ev.rivalTeamId]) {
+  if (ev.kind !== 'seasonal' && ev.rivalTeamId && RIVAL_TEAMS[ev.rivalTeamId]) {
     const dyn = applyBossDefeatDynamics(save, ev.rivalTeamId, ev.activeSquad || save.selectedSquad);
     defeatNote = dyn.message;
     const ch = CHAPTERS[ev.chapterIndex];
@@ -1172,6 +1323,8 @@ function handleStageFail(ev) {
       defeatNote += ` · 👑 네카의 마음이 ${RIVAL_TEAMS[ev.rivalTeamId].name} 쪽으로 기울었습니다! (네카 마음 ${save.nekaHeart}%)`;
     }
     addNews(dyn.defectedIdolId ? '🚨 충격! 동료 라이벌 이적!' : '보스전 패배 · 오타 유출', dyn.message);
+  } else if (ev.kind === 'seasonal') {
+    defeatNote = '🎄/🌅 시즌 특집은 멤버 이적 페널티 없이 언제든 다시 도전할 수 있어요!';
   }
 
   if (ev.kind === 'tour') {
@@ -1187,7 +1340,7 @@ function handleStageFail(ev) {
   $('result-title').textContent = ev.rivalTeamId
     ? (ev.reason === 'audience_lost' ? `${RIVAL_TEAMS[ev.rivalTeamId].name}에게 객석 완패…` : `${RIVAL_TEAMS[ev.rivalTeamId].name}에게 패배…`)
     : ev.kind === 'tour' ? `투어 웨이브 ${ev.waveIndex + 1}까지 열창!` : '잠깐 목이 쉬었어요! 다시 도전!';
-  $('result-img').src = IDOLS.chusi.sprite;
+  $('result-img').src = chusiSprite();
   $('result-grid').innerHTML = `
     <div class="stat-tile"><small>획득 점수</small><strong>${ev.score.toLocaleString('ko-KR')}</strong></div>
     <div class="stat-tile"><small>입덕 관객</small><strong>${ev.fans}명</strong></div>
@@ -1204,7 +1357,14 @@ function handleStageFail(ev) {
     unlockBox.hidden = true;
   }
 
-  if (ev.kind === 'boss_rush') {
+  if (ev.kind === 'seasonal') {
+    const sid = engine.state.seasonId || 'christmas';
+    const sCfg = SEASON_CONFIGS[sid] || SEASON_CONFIGS.christmas;
+    $('result-primary-btn').textContent = `${sCfg.specialStage.mountName} 다시 출발!`;
+    $('result-secondary-btn').textContent = '🎄/🌅 시즌 특집 허브';
+    resultPrimaryAction = () => launchSeasonalStage(sid, false);
+    resultSecondaryAction = () => { goHome(); openSeasonHubModal(); };
+  } else if (ev.kind === 'boss_rush') {
     $('result-primary-btn').textContent = '🔥 보스 러시 다시 도전!';
     $('result-secondary-btn').textContent = '💎 아이돌 육성 · 굿즈 장착';
     resultPrimaryAction = () => launchBossRush();
@@ -1456,7 +1616,7 @@ function renderHouseDioramaHtml(houseObj, opts = {}) {
   const castHtml = [
     ...featured.map(id => `
       <div class="house-idol-slot">
-        <img class="house-idol-sprite" src="${IDOLS[id].sprite}" alt="${esc(IDOLS[id].name)}" draggable="false">
+        <img class="house-idol-sprite" src="${idolSprite(id)}" alt="${esc(IDOLS[id].name)}" draggable="false">
         <span class="house-idol-tag">${esc(IDOLS[id].name)}</span>
       </div>
     `),
@@ -2451,8 +2611,92 @@ function openArchiveModal() {
   openModal('ARCHIVE', '오늘의 운세 & 모아보기', html);
 }
 
-function openSettingsModal() {
+function openSeasonHubModal() {
+  const curSetting = save.settings?.seasonTheme || 'auto';
+  const curActive = activeSeasonId();
+  const hint = getSeasonScheduleHint(new Date());
+  const xmas = SEASON_CONFIGS.christmas;
+  const ny = SEASON_CONFIGS.newyear;
+
   const html = `
+    <div class="quest-card" style="border:1.5px solid rgba(255,216,59,0.5);">
+      <div class="quest-top">
+        <span>🗓️ 한국시간(KST) 시즌 자동 전환</span>
+        <span style="color:var(--chusi)">${esc(getSeasonConfig(curActive).label)} 적용중</span>
+      </div>
+      <small style="color:#f5eeff;font-size:11.5px;display:block;margin-top:4px;line-height:1.45;">
+        ${esc(hint)}<br>
+        • <b>~ 12월 26일(KST)</b>: 🎄 크리스마스 산타 스킨 &amp; 눈꽃 테마 자동 적용<br>
+        • <b>12월 27일(KST) ~</b>: 🌅 신년 한복 스킨 &amp; 황금 일출 테마 자동 전환
+      </small>
+    </div>
+
+    <section class="season-card" style="border-color:rgba(255,75,110,0.65);background:linear-gradient(135deg,rgba(214,40,72,0.16),rgba(29,138,86,0.14));">
+      <div class="season-card-head">
+        <img src="${xmas.rideSkin}" alt="루돌프 썰매 산타 츄시">
+        <div>
+          <span class="chip-tag" style="background:#ff4b6e">🎄 ~12/26 KST 특집</span>
+          <strong style="display:block;font-size:14px;margin-top:3px;">${xmas.specialStage.title}</strong>
+          <small style="color:var(--text-dim);font-size:11px;display:block;margin-top:2px;">${xmas.specialStage.mountPerk}</small>
+        </div>
+      </div>
+      <button class="btn btn-season" id="hub-play-xmas" type="button" style="justify-content:center;padding:10px;">
+        <span class="btn-main">🦌 루돌프 썰매 특별 스테이지 출격! (${save.seasonalClears?.christmas || 0}회 완주)</span>
+      </button>
+    </section>
+
+    <section class="season-card" style="border-color:rgba(255,216,59,0.7);background:linear-gradient(135deg,rgba(201,24,74,0.18),rgba(255,152,43,0.16));">
+      <div class="season-card-head">
+        <img src="${ny.rideSkin}" alt="해돋이 구름 썰매 한복 츄시">
+        <div>
+          <span class="chip-tag" style="background:#ffd83b">🌅 12/27~ KST 특집</span>
+          <strong style="display:block;font-size:14px;margin-top:3px;">${ny.specialStage.title}</strong>
+          <small style="color:var(--text-dim);font-size:11px;display:block;margin-top:2px;">${ny.specialStage.mountPerk}</small>
+        </div>
+      </div>
+      <button class="btn btn-primary" id="hub-play-ny" type="button" style="padding:10px;background:linear-gradient(135deg,#c9184a,#ff7b3b,#ffd83b);color:#fff;">
+        <span class="btn-main" style="color:#fff;text-shadow:0 1px 4px rgba(0,0,0,0.6);">🌅 신년 해돋이 썰매 특별 스테이지 출격! (${save.seasonalClears?.newyear || 0}회 완주)</span>
+      </button>
+    </section>
+
+    <label class="setting-row">
+      <div>
+        <strong>🎨 홈 테마 &amp; 츄시 스킨 선택</strong>
+        <small>자동(한국시간 기준) 또는 원하는 특집 스킨 미리보기</small>
+      </div>
+      <select class="house-assign-select" id="hub-season-select">
+        <option value="auto" ${curSetting === 'auto' ? 'selected' : ''}>🗓️ 자동 (KST)</option>
+        <option value="christmas" ${curSetting === 'christmas' ? 'selected' : ''}>🎄 크리스마스</option>
+        <option value="newyear" ${curSetting === 'newyear' ? 'selected' : ''}>🌅 신년 특집</option>
+        <option value="default" ${curSetting === 'default' ? 'selected' : ''}>✨ 기본</option>
+      </select>
+    </label>
+  `;
+
+  openModal('SEASONAL SPECIAL', '🎄 크리스마스 & 🌅 신년 특집', html);
+  $('hub-play-xmas')?.addEventListener('click', () => launchSeasonalStage('christmas', true));
+  $('hub-play-ny')?.addEventListener('click', () => launchSeasonalStage('newyear', true));
+  $('hub-season-select')?.addEventListener('change', e => {
+    save.settings.seasonTheme = e.target.value;
+    persist();
+    updateHome();
+    toast(`🎨 시즌 테마 변경: ${getSeasonConfig(activeSeasonId()).label}`);
+    openSeasonHubModal();
+  });
+}
+
+function openSettingsModal() {
+  const curSeasonPref = save.settings?.seasonTheme || 'auto';
+  const html = `
+    <label class="setting-row">
+      <span><strong>🎨 시즌 스킨 &amp; 테마 (한국시간 KST)</strong><small>${esc(getSeasonScheduleHint(new Date()))}</small></span>
+      <select class="house-assign-select" id="set-season">
+        <option value="auto" ${curSeasonPref === 'auto' ? 'selected' : ''}>🗓️ 자동 (KST)</option>
+        <option value="christmas" ${curSeasonPref === 'christmas' ? 'selected' : ''}>🎄 크리스마스</option>
+        <option value="newyear" ${curSeasonPref === 'newyear' ? 'selected' : ''}>🌅 신년 특집</option>
+        <option value="default" ${curSeasonPref === 'default' ? 'selected' : ''}>✨ 기본</option>
+      </select>
+    </label>
     <label class="setting-row">
       <span><strong>현장 ASMR 효과음</strong><small>킹블 딸깍, UO 빠직, 체키 찰칵 사운드</small></span>
       <input type="checkbox" id="set-sound" ${save.settings.sound ? 'checked' : ''}>
@@ -2485,6 +2729,12 @@ function openSettingsModal() {
   openModal('SETTINGS', '라이브 설정 & 가이드', html);
 
   $('set-sound').addEventListener('change', e => { save.settings.sound = e.target.checked; syncAudioSettings(); persist(); });
+  $('set-season')?.addEventListener('change', e => {
+    save.settings.seasonTheme = e.target.value;
+    persist();
+    updateHome();
+    toast(`🎨 시즌 테마 적용: ${getSeasonConfig(activeSeasonId()).label}`);
+  });
   $('set-bgm').addEventListener('change', e => { save.settings.bgm = e.target.checked; syncAudioSettings(); persist(); });
   $('set-vol').addEventListener('input', e => {
     save.settings.volume = Number(e.target.value) / 100;
@@ -2566,6 +2816,8 @@ window.addEventListener('keyup', e => {
 });
 
 // UI Button Events
+$('home-season-btn')?.addEventListener('click', openSeasonHubModal);
+$('season-play-btn')?.addEventListener('click', () => launchSeasonalStage(null, true));
 $('story-play-btn').addEventListener('click', () => launchStoryChapter(nextStoryChapterIndex(), true));
 $('tour-play-btn').addEventListener('click', () => launchTour(Boolean(save.tourResume)));
 $('rush-play-btn').addEventListener('click', launchBossRush);
@@ -2606,6 +2858,7 @@ $('cheki-tap-btn').addEventListener('click', triggerChekiTap);
 $('pause-resume-btn').addEventListener('click', resumeGame);
 $('pause-restart-btn').addEventListener('click', () => {
   if (engine.state.kind === 'story') launchStoryChapter(engine.state.chapterIndex, false);
+  else if (engine.state.kind === 'seasonal') launchSeasonalStage(engine.state.seasonId, false);
   else if (engine.state.kind === 'boss_rush') launchBossRush();
   else launchTour(false);
 });
