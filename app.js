@@ -176,14 +176,21 @@ function applySeasonalTheme() {
   const stageSid = sid === 'newyear' ? 'newyear' : 'christmas';
   const stageCfg = SEASON_CONFIGS[stageSid];
   if (playBtn && stageCfg) {
-    $('season-btn-thumb').src = stageCfg.rideSkin;
+    const thumbEl = $('season-btn-thumb');
+    const lblEl = $('season-play-label');
+    const subBtnEl = $('season-play-sub');
+    if (thumbEl) thumbEl.src = stageCfg.rideSkin;
     const wonCities = WORLD_TRACK_IDS.filter(id => save.worldTrackRecords?.[id]?.bestRank === 1).length;
-    $('season-play-label').textContent = stageSid === 'newyear'
-      ? '🌍 3D 월드 투어 해돋이 썰매 · 6대 도시!'
-      : '🌍 3D 월드 투어 루돌프 썰매 · 6대 도시!';
-    $('season-play-sub').textContent = wonCities > 0
-      ? `🏆 1위 제패 ${wonCities}/6 도시 · 서울·도쿄·파리·뉴욕·알프스·런던!`
-      : '서울·도쿄·파리·뉴욕·알프스·런던 3D 다운힐 점프 레이스!';
+    if (lblEl) {
+      lblEl.textContent = stageSid === 'newyear'
+        ? '🌍 3D 월드 투어 해돋이 썰매 · 6대 도시!'
+        : '🌍 3D 월드 투어 루돌프 썰매 · 6대 도시!';
+    }
+    if (subBtnEl) {
+      subBtnEl.textContent = wonCities > 0
+        ? `🏆 1위 제패 ${wonCities}/6 도시 · 서울·도쿄·파리·뉴욕·알프스·런던!`
+        : '서울·도쿄·파리·뉴욕·알프스·런던 3D 다운힐 점프 레이스!';
+    }
   }
 }
 
@@ -2975,42 +2982,42 @@ window.addEventListener('keyup', e => {
   if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') engine.setKeyMove('down', false);
 });
 
-// UI Button Events
+// UI Button Events (null-safe so stale cached HTML can never halt initialization!)
 $('home-season-btn')?.addEventListener('click', openSeasonHubModal);
 $('season-play-btn')?.addEventListener('click', () => openWorldTrackModal());
-$('story-play-btn').addEventListener('click', () => launchStoryChapter(nextStoryChapterIndex(), true));
-$('tour-play-btn').addEventListener('click', () => launchTour(Boolean(save.tourResume)));
-$('rush-play-btn').addEventListener('click', launchBossRush);
-$('finisher-tap-btn').addEventListener('click', () => engine.tapFinisher());
-$('home-fortune-btn').addEventListener('click', openArchiveModal);
-$('nav-house').addEventListener('click', () => openHouseModal('my'));
-$('nav-squad').addEventListener('click', () => openSquadModal(hasAffordableRecruit() ? 'scout' : 'deck'));
-$('nav-chapters').addEventListener('click', () => openChaptersModal(CHAPTERS[nextStoryChapterIndex()]?.act || 1));
-$('nav-album').addEventListener('click', () => openAlbumModal('idols'));
-$('nav-archive').addEventListener('click', openArchiveModal);
-$('home-settings-btn').addEventListener('click', openSettingsModal);
-$('home-relay-btn').addEventListener('click', openRelayModal);
-$('hud-relay-btn').addEventListener('click', () => {
+$('story-play-btn')?.addEventListener('click', () => launchStoryChapter(nextStoryChapterIndex(), true));
+$('tour-play-btn')?.addEventListener('click', () => launchTour(Boolean(save.tourResume)));
+$('rush-play-btn')?.addEventListener('click', launchBossRush);
+$('finisher-tap-btn')?.addEventListener('click', () => engine.tapFinisher());
+$('home-fortune-btn')?.addEventListener('click', openArchiveModal);
+$('nav-house')?.addEventListener('click', () => openHouseModal('my'));
+$('nav-squad')?.addEventListener('click', () => openSquadModal(hasAffordableRecruit() ? 'scout' : 'deck'));
+$('nav-chapters')?.addEventListener('click', () => openChaptersModal(CHAPTERS[nextStoryChapterIndex()]?.act || 1));
+$('nav-album')?.addEventListener('click', () => openAlbumModal('idols'));
+$('nav-archive')?.addEventListener('click', openArchiveModal);
+$('home-settings-btn')?.addEventListener('click', openSettingsModal);
+$('home-relay-btn')?.addEventListener('click', openRelayModal);
+$('hud-relay-btn')?.addEventListener('click', () => {
   const res = relay.sendCheer('라이브 파이팅!! 앙코르!! 🔥');
   if (!res.ok) { toast(res.reason); return; }
   if (save.settings.sound) audio?.cue('perfect');
   toast(`📣 동접 ${res.peerCount}명에게 실시간 앙코르 응원 발사!!`);
 });
-$('home-sound-btn').addEventListener('click', () => {
+$('home-sound-btn')?.addEventListener('click', () => {
   save.settings.sound = !save.settings.sound;
   syncAudioSettings();
   persist();
   toast(save.settings.sound ? '사운드 ON 🔊' : '음소거 🔇');
 });
-$('hud-sound-btn').addEventListener('click', () => {
+$('hud-sound-btn')?.addEventListener('click', () => {
   save.settings.sound = !save.settings.sound;
   syncAudioSettings();
   if (save.settings.sound && save.settings.bgm && screen === 'play') audio?.startBgm(false);
   persist();
 });
-$('hud-pause-btn').addEventListener('click', pauseGame);
-$('news-btn').addEventListener('click', openArchiveModal);
-$('burst-btn').addEventListener('click', () => {
+$('hud-pause-btn')?.addEventListener('click', pauseGame);
+$('news-btn')?.addEventListener('click', openArchiveModal);
+$('burst-btn')?.addEventListener('click', () => {
   if (!engine.triggerBurst(false)) {
     toast(engine.state.sleigh
       ? '점프 공중에서 360° 트릭! 또는 터보 100% 달성 시 발동해요!'
@@ -3018,17 +3025,17 @@ $('burst-btn').addEventListener('click', () => {
   }
 });
 
-$('cheki-tap-btn').addEventListener('click', triggerChekiTap);
-$('pause-resume-btn').addEventListener('click', resumeGame);
-$('pause-restart-btn').addEventListener('click', () => {
+$('cheki-tap-btn')?.addEventListener('click', triggerChekiTap);
+$('pause-resume-btn')?.addEventListener('click', resumeGame);
+$('pause-restart-btn')?.addEventListener('click', () => {
   if (engine.state.kind === 'story') launchStoryChapter(engine.state.chapterIndex, false);
   else if (engine.state.kind === 'seasonal') launchSeasonalStage(engine.state.seasonId, false, engine.state.sleigh?.trackId || 'seoul');
   else if (engine.state.kind === 'boss_rush') launchBossRush();
   else launchTour(false);
 });
-$('pause-settings-btn').addEventListener('click', openSettingsModal);
-$('pause-home-btn').addEventListener('click', goHome);
-$('pause-finish-btn').addEventListener('click', () => {
+$('pause-settings-btn')?.addEventListener('click', openSettingsModal);
+$('pause-home-btn')?.addEventListener('click', goHome);
+$('pause-finish-btn')?.addEventListener('click', () => {
   const s = engine.state;
   save.tourResume = null;
   persist();
@@ -3039,11 +3046,11 @@ $('pause-finish-btn').addEventListener('click', () => {
   });
 });
 
-$('result-primary-btn').addEventListener('click', () => { if (resultPrimaryAction) resultPrimaryAction(); });
-$('result-secondary-btn').addEventListener('click', () => { if (resultSecondaryAction) resultSecondaryAction(); });
-$('result-home-btn').addEventListener('click', goHome);
-$('modal-close-btn').addEventListener('click', closeModal);
-$('modal-backdrop').addEventListener('click', e => { if (e.target === $('modal-backdrop')) closeModal(); });
+$('result-primary-btn')?.addEventListener('click', () => { if (resultPrimaryAction) resultPrimaryAction(); });
+$('result-secondary-btn')?.addEventListener('click', () => { if (resultSecondaryAction) resultSecondaryAction(); });
+$('result-home-btn')?.addEventListener('click', goHome);
+$('modal-close-btn')?.addEventListener('click', closeModal);
+$('modal-backdrop')?.addEventListener('click', e => { if (e.target === $('modal-backdrop')) closeModal(); });
 
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && screen === 'play') pauseGame();
@@ -3076,7 +3083,16 @@ function loop(now) {
   requestAnimationFrame(loop);
 }
 
-window.addEventListener('beforeunload', () => relay.disconnect({ keepDisabled: false }));
+let isPageUnloading = false;
+window.addEventListener('pagehide', () => {
+  isPageUnloading = true;
+  try { relay.disconnect({ keepDisabled: false, isUnloading: true }); } catch (_) {}
+});
+window.addEventListener('unhandledrejection', (e) => {
+  if (isPageUnloading) {
+    e.preventDefault();
+  }
+});
 
 // Proactive version check (startup + every 60s + visibility resume + Home return) — visible right on Home without opening Settings!
 let pendingRemoteVersion = '';
@@ -3124,13 +3140,14 @@ setInterval(() => {
 syncAudioSettings();
 updateHome();
 setScreen('home');
+window.__LIVERUSH_BOOTED = true;
 checkForNewAppVersion();
 if (save.relay.enabled) {
   relay.connect({
     roomCode: save.relay.roomCode,
     nickname: save.relay.nickname,
     initialState: getLocalRelayState()
-  }).then(() => syncMyHouseToRelay());
+  }).then(() => syncMyHouseToRelay()).catch(() => {});
   syncMyHouseToRelay();
 } else {
   updateRelayBadges();

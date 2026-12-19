@@ -191,10 +191,16 @@ export class LiveRelay {
 
       const onJoin = (rtcPeerId) => {
         if (this.lastLocalState && this.senders.state) {
-          try { this.senders.state(this.buildStatePayload(this.lastLocalState), rtcPeerId); } catch (_) {}
+          try {
+            const p1 = this.senders.state(this.buildStatePayload(this.lastLocalState), rtcPeerId);
+            if (p1 && typeof p1.catch === 'function') p1.catch(() => {});
+          } catch (_) {}
         }
         if (this.houseSnapshot && this.senders.house) {
-          try { this.senders.house(this.buildHousePayload(this.houseSnapshot), rtcPeerId); } catch (_) {}
+          try {
+            const p2 = this.senders.house(this.buildHousePayload(this.houseSnapshot), rtcPeerId);
+            if (p2 && typeof p2.catch === 'function') p2.catch(() => {});
+          } catch (_) {}
         }
       };
       const onLeave = (rtcPeerId) => {
@@ -257,18 +263,28 @@ export class LiveRelay {
     }
   }
 
-  disconnect({ keepDisabled = true } = {}) {
+  disconnect({ keepDisabled = true, isUnloading = false } = {}) {
     this.connectEpoch++;
     if (this.enabled) {
       const byePayload = { sid: this.selfId, msgId: `${this.selfId}:bye:${this.now()}` };
-      this.rawBroadcast('bye', 'lbye', byePayload);
+      if (isUnloading) {
+        // On tab/window close, avoid async WebRTC DataChannel writes that reject during teardown!
+        if (this.bc) {
+          try { this.bc.postMessage({ channel: 'lbye', payload: byePayload }); } catch (_) {}
+        }
+      } else {
+        this.rawBroadcast('bye', 'lbye', byePayload);
+      }
     }
     clearInterval(this.heartbeatTimer);
     clearInterval(this.pruneTimer);
     this.heartbeatTimer = null;
     this.pruneTimer = null;
     if (this.room) {
-      try { this.room.leave?.(); } catch (_) {}
+      try {
+        const leaveRes = this.room.leave?.();
+        if (leaveRes && typeof leaveRes.catch === 'function') leaveRes.catch(() => {});
+      } catch (_) {}
       this.room = null;
     }
     if (this.bc) {
@@ -279,7 +295,7 @@ export class LiveRelay {
     this.peers.clear();
     this.remoteHouses.clear();
     this.rtcPeerToSender.clear();
-    if (keepDisabled) {
+    if (keepDisabled && !isUnloading) {
       this.enabled = false;
       this.status = 'offline';
       this.transportName = '';
@@ -358,7 +374,10 @@ export class LiveRelay {
   rawBroadcast(senderKey, channel, payload) {
     const fn = this.senders[senderKey];
     if (typeof fn === 'function') {
-      try { fn(payload); } catch (_) {}
+      try {
+        const res = fn(payload);
+        if (res && typeof res.catch === 'function') res.catch(() => {});
+      } catch (_) {}
     }
     if (this.bc) {
       try { this.bc.postMessage({ channel, payload }); } catch (_) {}

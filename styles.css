@@ -203,10 +203,16 @@ body {
   cursor: pointer;
 }
 
+button {
+  touch-action: manipulation;
+}
+
 /* Home Screen */
 .home-screen {
   padding: calc(14px + env(safe-area-inset-top)) 18px calc(16px + env(safe-area-inset-bottom));
   justify-content: space-between;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
   background: linear-gradient(180deg, rgba(18, 10, 35, 0.72) 0%, rgba(25, 14, 48, 0.45) 45%, rgba(16, 9, 32, 0.92) 100%);
 }
 

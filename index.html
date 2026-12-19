@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko" data-app-version="10.0.0">
+<html lang="ko" data-app-version="10.0.1">
 <head>
   <meta charset="utf-8">
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
@@ -17,10 +17,60 @@
   <title>츄시의 반짝 라이브 러시!</title>
   <link rel="icon" href="./assets/app-icon.png" type="image/png">
   <link rel="apple-touch-icon" href="./assets/app-icon.png">
-  <link rel="stylesheet" href="./styles.css?v=1000">
+  <link rel="stylesheet" href="./styles.css?v=1001">
   <link rel="preload" href="./assets/chusi.png" as="image">
-  <script src="./audio.js?v=1000" defer></script>
-  <script type="module" src="./app.js?v=1000"></script>
+  <script type="importmap">
+  {
+    "imports": {
+      "./data.js": "./data.js?v=1001",
+      "./chapters.js": "./chapters.js?v=1001",
+      "./journey.js": "./journey.js?v=1001",
+      "./engine.js": "./engine.js?v=1001",
+      "./renderer.js": "./renderer.js?v=1001",
+      "./story.js": "./story.js?v=1001",
+      "./live-relay.js": "./live-relay.js?v=1001",
+      "./regime.js": "./regime.js?v=1001",
+      "./house.js": "./house.js?v=1001",
+      "./season.js": "./season.js?v=1001",
+      "./sleigh3d.js": "./sleigh3d.js?v=1001"
+    }
+  }
+  </script>
+  <script src="./audio.js?v=1001" defer></script>
+  <script type="module" src="./app.js?v=1001"></script>
+  <script>
+    // Emergency Boot Watchdog for iOS Home Screen WebApp stale-cache recovery
+    (function () {
+      function recoverCache(reason) {
+        if (window.__LIVERUSH_BOOTED) return;
+        try {
+          var key = 'chusi.boot.recover.1001';
+          if (!sessionStorage.getItem(key)) {
+            sessionStorage.setItem(key, '1');
+            var u = new URL(window.location.href);
+            u.searchParams.set('v', '1001_' + Date.now());
+            window.location.replace(u.toString());
+            return;
+          }
+        } catch (_) {}
+        var btn = document.getElementById('home-update-btn');
+        var txt = document.getElementById('home-update-text');
+        if (btn && txt) {
+          btn.hidden = false;
+          txt.textContent = '🔄 캐시 충돌 복구 · 여기를 눌러 다시 시작 (저장 유지)';
+          btn.onclick = function () {
+            var u = new URL(window.location.href);
+            u.searchParams.set('v', 'fix_' + Date.now());
+            window.location.replace(u.toString());
+          };
+        }
+      }
+      window.addEventListener('error', function () {
+        if (!window.__LIVERUSH_BOOTED) setTimeout(function () { recoverCache('error'); }, 350);
+      });
+      setTimeout(function () { recoverCache('timeout'); }, 3000);
+    })();
+  </script>
 </head>
 <body>
   <main class="game-shell" id="game-shell" data-screen="home">

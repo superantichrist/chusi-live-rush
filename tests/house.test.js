@@ -212,3 +212,26 @@ test('P2P LiveRelay shares Livehouse directory snapshots, honors private toggle,
   relayA.disconnect();
   relayB.disconnect();
 });
+
+test('LiveRelay disconnect with isUnloading safely swallows rejecting WebRTC send/leave promises without error', async () => {
+  const relay = new LiveRelay({
+    selfId: 'unload_test',
+    BroadcastChannelCtor: null,
+    loadTrystero: async () => ({
+      transportName: 'MockRTC',
+      joinRoom: () => ({
+        makeAction: () => [
+          () => Promise.reject(new Error('RTCDataChannel closed during unload')),
+          () => {}
+        ],
+        onPeerJoin: () => {},
+        onPeerLeave: () => {},
+        leave: () => Promise.reject(new Error('WebSocket closing during unload'))
+      })
+    })
+  });
+  await relay.connect({ roomCode: 'GLOBAL', nickname: '테스트' });
+  // Must not throw or leave unhandled promise rejections!
+  assert.doesNotThrow(() => relay.disconnect({ keepDisabled: false, isUnloading: true }));
+  await new Promise(r => setTimeout(r, 10));
+});
