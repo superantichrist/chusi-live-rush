@@ -98,8 +98,9 @@ export function defaultSave() {
     bossRushClears: 0,
     // v8.0 My Livehouse (Facilities, Idle Dispatches & P2P Shared Directory)
     house: defaultHouseState(),
-    // v9.0 Seasonal Special Stage clears (Christmas Rudolph & New Year Sunrise)
-    seasonalClears: { christmas: 0, newyear: 0 }
+    // v9.0 Seasonal Special Stage clears & 3D Downhill best race times
+    seasonalClears: { christmas: 0, newyear: 0 },
+    bestSleighTimes: { christmas: null, newyear: null }
   };
 }
 
@@ -220,6 +221,14 @@ export function migrateAndNormalizeSave(raw, todayKey = localDateKey()) {
     base.seasonalClears = {
       christmas: Math.max(0, Math.floor(Number(raw.seasonalClears.christmas) || 0)),
       newyear: Math.max(0, Math.floor(Number(raw.seasonalClears.newyear) || 0))
+    };
+  }
+  if (raw.bestSleighTimes && typeof raw.bestSleighTimes === 'object') {
+    const xt = Number(raw.bestSleighTimes.christmas);
+    const nt = Number(raw.bestSleighTimes.newyear);
+    base.bestSleighTimes = {
+      christmas: Number.isFinite(xt) && xt > 0 ? Number(xt.toFixed(1)) : null,
+      newyear: Number.isFinite(nt) && nt > 0 ? Number(nt.toFixed(1)) : null
     };
   }
 

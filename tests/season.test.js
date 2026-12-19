@@ -10,6 +10,7 @@ import {
   resolveActiveSeason,
   getChusiSpriteForSeason
 } from '../season.js';
+import { COURSE_LENGTH, MEGA_JUMP_DISTS, project3DPoint } from '../sleigh3d.js';
 import { GOODS_COLLECTION } from '../data.js';
 import { LiveRushEngine } from '../engine.js';
 import { migrateAndNormalizeSave } from '../regime.js';
@@ -63,43 +64,71 @@ test('all seasonal sprites, stage backgrounds, and limited goods exist and resol
   assert.ok(GOODS_COLLECTION.some(g => g.id === 'newyear_sunrise_cheki'));
 });
 
-test('Rudolph Sleigh and New Year Sunrise Sleigh special stages launch, boost stats, and fire piercing festive bullets', () => {
+test('3D downhill sleigh racing launches Mega Jumps, performs 360 air tricks, leaves tracks, and finishes 2400m race', () => {
+  // Verify 3D perspective projection math (near > far scale, higher altY projects higher on screen!)
+  const cam = { dist: 100, x: 0, alt: 2.35, horizonY: 234 };
+  const pNear = project3DPoint(0, 115, 0, cam);
+  const pFar = project3DPoint(0, 210, 0, cam);
+  const pSky = project3DPoint(0, 130, 4.0, cam);
+  const pGround = project3DPoint(0, 130, 0, cam);
+  assert.ok(pNear.scale > pFar.scale);
+  assert.ok(pNear.y > pFar.y);
+  assert.ok(pSky.y < pGround.y, 'Sky bonus ring must project higher in the sky than the snow below');
+
   for (const sid of ['christmas', 'newyear']) {
     const events = [];
-    const engine = new LiveRushEngine(ev => events.push(ev));
+    const engine = new LiveRushEngine(ev => events.push(ev), () => 0.5);
     const stageCfg = SEASON_CONFIGS[sid].specialStage;
     engine.startSeasonalStage(stageCfg, ['chusi', 'momo']);
 
     assert.equal(engine.state.kind, 'seasonal');
     assert.equal(engine.state.seasonId, sid);
-    assert.equal(engine.state.mountType, sid === 'christmas' ? 'rudolph' : 'sunrise_sleigh');
-    assert.ok(engine.state.shield >= 1);
-    assert.ok(engine.state.kingbladeLv >= 2);
-    assert.ok(engine.state.cutIn !== null);
+    assert.ok(engine.state.sleigh !== null);
+    assert.equal(engine.state.sleigh.courseLength, COURSE_LENGTH);
 
-    // Step simulation and verify festive piercing bullets spawn cleanly
+    // Carve right -> trackX shifts and snow tracks record
     engine.setKeyMove('right', true);
-    for (let i = 0; i < 40; i++) engine.step(0.05);
-    assert.ok(engine.state.playerX > 210);
-    assert.ok(engine.state.bullets.length > 0);
-    const chusiBullets = engine.state.bullets.filter(b => b.idolId === 'chusi');
-    assert.ok(chusiBullets.length > 0);
-    assert.ok(chusiBullets.every(b => b.pierce >= 1));
-    assert.ok(chusiBullets.every(b => stageCfg.mountBulletPalette.includes(b.color)));
+    for (let i = 0; i < 20; i++) engine.step(0.05);
+    assert.ok(engine.state.sleigh.trackX > 0.25);
+    assert.ok(engine.state.sleigh.tracks.length > 0);
+    engine.setKeyMove('right', false);
+
+    // Jump straight onto Mega Jump 1 (580m) -> launches into Big Air -> perform 360 Air Trick!
+    engine.state.sleigh.dist = MEGA_JUMP_DISTS[0] - 2;
+    engine.step(0.08);
+    assert.ok(engine.state.sleigh.airY > 0.2, 'Mega Jump must launch sleigh into the air');
+    assert.ok(engine.state.sleigh.jumpCount >= 1);
+
+    // Climb slightly higher then execute 360° Air Trick!
+    engine.step(0.08);
+    assert.equal(engine.isBurstReady(), true);
+    const tricked = engine.triggerBurst(false);
+    assert.equal(tricked, true);
+    assert.equal(engine.state.sleigh.trickCount, 1);
+
+    // Race across Finish Line (2400m) -> finishes race & triggers Cheki Bonus!
+    engine.state.sleigh.dist = COURSE_LENGTH - 2;
+    engine.state.sleigh.rivalDist = COURSE_LENGTH - 35;
+    engine.step(0.08);
+    assert.equal(engine.state.sleigh.finished, true);
+    assert.equal(engine.state.sleigh.finishRank, 1);
+    assert.equal(engine.state.mode, 'cheki');
   }
 });
 
-test('save migration preserves seasonalTheme setting and seasonalClears losslessly', () => {
+test('save migration preserves seasonalTheme, seasonalClears, and bestSleighTimes losslessly', () => {
   const raw = {
     version: 3,
     v2Migrated: true,
     v3Migrated: true,
     bestScore: 210000,
     settings: { sound: true, bgm: true, volume: 0.6, haptics: true, seasonTheme: 'newyear' },
-    seasonalClears: { christmas: 2, newyear: 1 }
+    seasonalClears: { christmas: 2, newyear: 1 },
+    bestSleighTimes: { christmas: 41.2, newyear: 39.8 }
   };
   const { save } = migrateAndNormalizeSave(raw, '2026-12-19');
   assert.equal(save.bestScore, 210000);
   assert.equal(save.settings.seasonTheme, 'newyear');
   assert.deepEqual(save.seasonalClears, { christmas: 2, newyear: 1 });
+  assert.deepEqual(save.bestSleighTimes, { christmas: 41.2, newyear: 39.8 });
 });

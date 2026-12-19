@@ -134,6 +134,29 @@
       return;
     }
 
+    if (name === 'jump') {
+      // Breezy ski-jump launch swoosh + ascending lift tone!
+      noise({ duration: 0.18, level: 0.14, type: 'bandpass', freq: 700, endFreq: 2800, q: 1.2 });
+      tone({ duration: 0.22, freq: 392, endFreq: 880, type: 'triangle', level: 0.11 });
+      tone({ delay: 0.06, duration: 0.18, freq: 659.25, endFreq: 1318.5, type: 'sine', level: 0.08 });
+      return;
+    }
+
+    if (name === 'trick') {
+      // 360° Air Trick sparkling chord arpeggio!
+      [659.25, 783.99, 1046.5, 1318.5, 1567.98].forEach((f, i) => {
+        tone({ delay: i * 0.035, duration: 0.18, freq: f, endFreq: f * 1.04, type: 'triangle', level: 0.095 });
+      });
+      return;
+    }
+
+    if (name === 'gate') {
+      // Slalom speed boost turbo chime!
+      tone({ duration: 0.12, freq: 587.33, endFreq: 1174.66, type: 'sine', level: 0.1 });
+      tone({ delay: 0.05, duration: 0.16, freq: 880, endFreq: 1760, type: 'triangle', level: 0.09 });
+      return;
+    }
+
     if (name === 'cutin') {
       // Dramatic anime cut-in whoosh + shimmering major-9th flash chord!
       noise({ duration: 0.16, level: 0.16, type: 'bandpass', freq: 900, endFreq: 3400, q: 1.3 });

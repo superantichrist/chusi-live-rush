@@ -1,5 +1,6 @@
 import { IDOLS, IDOL_IDS, OTAKU_TYPES, ITEM_TYPES, HAZARD_TYPES, RIVAL_TEAMS, AFFINITIES } from './data.js';
 import { STAGE_W, STAGE_H, PLAYER_Y, DD_COLORS, NEKA_LANES, laneFromX } from './engine.js';
+import { COURSE_LENGTH, MAX_DRAW_DIST, MEGA_JUMP_DISTS, getSlopeCurve, getSlopeDropRate, project3DPoint } from './sleigh3d.js';
 
 function drawHeart(ctx, x, y, size, color, stroke = null) {
   ctx.save();
@@ -265,6 +266,19 @@ export class StageRenderer {
     } else if (event.type === 'boss_clear') {
       this.spawnConfettiShower(STAGE_W / 2, 230, 32);
       this.spawnShockwave(STAGE_W / 2, 230, '#ffd83b', 280, 9, 0.55);
+    } else if (event.type === 'sleigh_jump') {
+      this.spawnBurst(event.x || STAGE_W / 2, event.y || 560, '#4de1d6', event.mega ? 26 : 14, 'star');
+      this.spawnShockwave(event.x || STAGE_W / 2, event.y || 560, '#4de1d6', event.mega ? 160 : 85, 5, 0.38);
+    } else if (event.type === 'sleigh_trick') {
+      this.spawnConfettiShower(event.x || STAGE_W / 2, event.y || 450, 20);
+      this.spawnBurst(event.x || STAGE_W / 2, event.y || 450, '#ffe875', 20, 'star');
+      this.spawnShockwave(event.x || STAGE_W / 2, event.y || 450, '#ffe875', 140, 6, 0.4);
+    } else if (event.type === 'sleigh_gate') {
+      this.spawnBurst(event.x || STAGE_W / 2, event.y || 520, event.sky ? '#ffd83b' : '#38ef7d', 16, 'star');
+      this.spawnShockwave(event.x || STAGE_W / 2, event.y || 520, event.sky ? '#ffd83b' : '#38ef7d', 95, 4, 0.3);
+    } else if (event.type === 'sleigh_land') {
+      this.spawnBurst(state.playerX || STAGE_W / 2, 600, '#ffffff', 18, 'spark');
+      this.spawnShockwave(state.playerX || STAGE_W / 2, 600, '#4de1d6', 110, 4, 0.3);
     } else if (event.type === 'cheki_snap') {
       this.spawnBurst(STAGE_W / 2, STAGE_H * 0.44, '#ffd83b', 18, 'heart');
     }
@@ -296,6 +310,13 @@ export class StageRenderer {
     if (s.shakeTimer > 0) {
       const mag = s.shakePower * Math.min(1, s.shakeTimer / 0.32);
       ctx.translate((Math.random() - 0.5) * mag * 2, (Math.random() - 0.5) * mag * 2);
+    }
+
+    // Dedicated True 3D Downhill Sleigh Racing Camera View!
+    if (s.kind === 'seasonal' && s.sleigh && s.mode !== 'idle') {
+      this.renderSleigh3D(ctx, engine, dt);
+      ctx.restore();
+      return;
     }
 
     // 1. 3D Perspective Concert Stage, LED Equalizer & Volumetric Spotlights
@@ -1805,6 +1826,686 @@ export class StageRenderer {
       ctx.globalAlpha = 0.55 + 0.25 * Math.sin(this.time * 16);
       ctx.strokeRect(3, 3, STAGE_W - 6, STAGE_H - 6);
     }
+    ctx.restore();
+  }
+
+  // ==================== TRUE 3D DOWNHILL SLEIGH RACING RENDERER (v9.5) ====================
+  renderSleigh3D(ctx, engine, dt) {
+    const s = engine.state;
+    const r = s.sleigh;
+    const isXmas = r.seasonId !== 'newyear';
+    const isTurbo = r.turboTimer > 0;
+    const grade = getSlopeDropRate(r.dist);
+
+    // 3D Chase Camera pitching dynamically with downhill steepness & Big-Air jump height!
+    const horizonY = Math.round(234 + Math.max(-22, Math.min(24, grade * 24)) - Math.min(46, r.airY * 7.5));
+    const camera = {
+      dist: r.dist - 6,
+      x: r.trackX * 0.58,
+      alt: 2.35 + r.airY * 0.68,
+      horizonY
+    };
+
+    // 1. Sky & Horizon Panorama (Alpine Aurora Night vs Radiant Korean Dawn Sunrise!)
+    const skyGrad = ctx.createLinearGradient(0, 0, 0, horizonY + 34);
+    if (isXmas) {
+      skyGrad.addColorStop(0, isTurbo ? '#1f0b3a' : '#09142e');
+      skyGrad.addColorStop(0.52, isTurbo ? '#3d1552' : '#182b5c');
+      skyGrad.addColorStop(1, '#3b5284');
+    } else {
+      skyGrad.addColorStop(0, '#1e0a36');
+      skyGrad.addColorStop(0.45, '#7a1f4b');
+      skyGrad.addColorStop(0.82, '#ff7b3b');
+      skyGrad.addColorStop(1, '#ffe285');
+    }
+    ctx.fillStyle = skyGrad;
+    ctx.fillRect(0, 0, STAGE_W, horizonY + 36);
+
+    // Softly blend our seasonal concert horizon artwork behind the mountains
+    const bgImg = this.bgSprites[isXmas ? 'christmas' : 'newyear'];
+    if (bgImg && bgImg.complete && bgImg.naturalWidth > 0) {
+      ctx.save();
+      ctx.globalAlpha = isXmas ? 0.42 : 0.48;
+      const pan = -getSlopeCurve(r.dist) * 28;
+      ctx.drawImage(bgImg, pan - 30, -24, STAGE_W + 60, horizonY + 140);
+      ctx.restore();
+    }
+
+    // Parallax Alpine Snow Peaks / Sunrise Cloud Horizon
+    ctx.save();
+    const curveShift = -getSlopeCurve(r.dist) * 34;
+    if (!isXmas) {
+      // Glowing Giant Rising Sun right above horizon!
+      ctx.globalCompositeOperation = 'lighter';
+      const sunX = STAGE_W * 0.5 + curveShift * 0.4;
+      const sunY = horizonY - 12;
+      const sg = ctx.createRadialGradient(sunX, sunY, 10, sunX, sunY, 130);
+      sg.addColorStop(0, 'rgba(255, 250, 210, 0.92)');
+      sg.addColorStop(0.32, 'rgba(255, 190, 75, 0.58)');
+      sg.addColorStop(1, 'rgba(255, 110, 50, 0)');
+      ctx.fillStyle = sg;
+      ctx.beginPath();
+      ctx.arc(sunX, sunY, 130, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalCompositeOperation = 'source-over';
+    }
+    ctx.fillStyle = isXmas ? 'rgba(26, 46, 86, 0.85)' : 'rgba(116, 36, 74, 0.62)';
+    ctx.beginPath();
+    ctx.moveTo(-40, horizonY + 16);
+    for (let i = 0; i <= 7; i++) {
+      const mx = -40 + i * 76 + ((curveShift * 0.6) % 76);
+      const mh = 26 + ((i * 37) % 44);
+      ctx.lineTo(mx, horizonY - mh);
+      ctx.lineTo(mx + 38, horizonY + 6);
+    }
+    ctx.lineTo(STAGE_W + 40, horizonY + 24);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    // Base fill below horizon so steep downhill crests never leave gaps
+    ctx.fillStyle = isXmas ? '#bfd9f2' : '#f7cfa4';
+    ctx.fillRect(0, horizonY, STAGE_W, STAGE_H - horizonY);
+
+    // 2. True Pseudo-3D Projected Downhill Ski/Cloud Slope (50 back-to-front quantized segments!)
+    const segStep = 3.2;
+    const baseSeg = Math.floor(r.dist / segStep);
+    const numSegs = 50;
+
+    for (let i = numSegs; i >= 1; i--) {
+      const dFar = (baseSeg + i) * segStep;
+      const dNear = Math.max(camera.dist + 1.2, (baseSeg + i - 1) * segStep);
+      const pFar = project3DPoint(0, dFar, 0, camera, STAGE_W, STAGE_H);
+      const pNear = project3DPoint(0, dNear, 0, camera, STAGE_W, STAGE_H);
+      if (!pFar || !pNear) continue;
+      if (pNear.y <= pFar.y) continue; // Culled behind hill crest!
+
+      const stripe = (baseSeg + i) % 2 === 0;
+      const nearMega = MEGA_JUMP_DISTS.some(jd => dNear >= jd - 42 && dNear <= jd + 4);
+
+      // Outer snowfield / cloud bank full width
+      ctx.fillStyle = isXmas
+        ? (stripe ? '#8cb8e6' : '#a7cdf2')
+        : (stripe ? '#e69b7a' : '#f4b88e');
+      ctx.fillRect(0, pFar.y, STAGE_W, pNear.y - pFar.y + 1.2);
+
+      // Groomed 3D Downhill Ski Run / Sunrise Cloud Highway
+      const fL = pFar.x - pFar.roadHalfW;
+      const fR = pFar.x + pFar.roadHalfW;
+      const nL = pNear.x - pNear.roadHalfW;
+      const nR = pNear.x + pNear.roadHalfW;
+
+      ctx.beginPath();
+      ctx.moveTo(fL, pFar.y);
+      ctx.lineTo(fR, pFar.y);
+      ctx.lineTo(nR, pNear.y + 1);
+      ctx.lineTo(nL, pNear.y + 1);
+      ctx.closePath();
+      if (nearMega) {
+        ctx.fillStyle = stripe ? '#9bf6ff' : '#ffd83b';
+      } else if (isXmas) {
+        ctx.fillStyle = stripe ? '#f2f8ff' : '#dceeff';
+      } else {
+        ctx.fillStyle = stripe ? '#fff5dc' : '#ffe3b3';
+      }
+      ctx.fill();
+
+      // Festive 3D Slalom Edge Curbs (Red/White Candy Stripe vs Crimson/Gold Hanok Curb!)
+      const curbFar = Math.max(1.5, pFar.roadHalfW * 0.085);
+      const curbNear = Math.max(2, pNear.roadHalfW * 0.085);
+      ctx.fillStyle = isXmas
+        ? (stripe ? '#ff3b6b' : '#ffffff')
+        : (stripe ? '#e63956' : '#ffd83b');
+      // Left curb
+      ctx.beginPath();
+      ctx.moveTo(fL - curbFar, pFar.y);
+      ctx.lineTo(fL + curbFar * 0.3, pFar.y);
+      ctx.lineTo(nL + curbNear * 0.3, pNear.y + 1);
+      ctx.lineTo(nL - curbNear, pNear.y + 1);
+      ctx.closePath();
+      ctx.fill();
+      // Right curb
+      ctx.beginPath();
+      ctx.moveTo(fR - curbFar * 0.3, pFar.y);
+      ctx.lineTo(fR + curbFar, pFar.y);
+      ctx.lineTo(nR + curbNear, pNear.y + 1);
+      ctx.lineTo(nR - curbNear * 0.3, pNear.y + 1);
+      ctx.closePath();
+      ctx.fill();
+
+      // Downhill center lane dash for intense forward speed sensation!
+      if (stripe) {
+        const dashFar = Math.max(1, pFar.roadHalfW * 0.032);
+        const dashNear = Math.max(1.5, pNear.roadHalfW * 0.032);
+        ctx.fillStyle = isXmas ? 'rgba(56, 189, 248, 0.38)' : 'rgba(255, 123, 59, 0.36)';
+        ctx.beginPath();
+        ctx.moveTo(pFar.x - dashFar, pFar.y);
+        ctx.lineTo(pFar.x + dashFar, pFar.y);
+        ctx.lineTo(pNear.x + dashNear, pNear.y + 1);
+        ctx.lineTo(pNear.x - dashNear, pNear.y + 1);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+
+    // 3. Carved Twin 3D Sled Runner Snow Tracks trailing behind Chusi!
+    if (r.tracks.length >= 2) {
+      ctx.save();
+      ctx.lineCap = 'round';
+      for (const side of [-0.085, 0.085]) {
+        ctx.beginPath();
+        let started = false;
+        for (const t of r.tracks) {
+          const p = project3DPoint(t.trackX + side, t.dist, 0, camera, STAGE_W, STAGE_H);
+          if (!p || p.y < horizonY) continue;
+          if (!started) { ctx.moveTo(p.x, p.y); started = true; }
+          else ctx.lineTo(p.x, p.y);
+        }
+        ctx.strokeStyle = isXmas ? 'rgba(90, 156, 224, 0.42)' : 'rgba(220, 130, 58, 0.4)';
+        ctx.lineWidth = 4;
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // 4. Depth-Sorted 3D World Objects + Roadside Trees/Lanterns + Rival Sleigh Racer!
+    const drawList = [];
+
+    // Roadside pine trees / Korean cheongsachorong lanterns every 14m!
+    const firstProp = Math.floor(r.dist / 14) * 14 + 14;
+    for (let d = firstProp; d < r.dist + MAX_DRAW_DIST; d += 14) {
+      if (d > COURSE_LENGTH + 40) break;
+      drawList.push({ dist: d, kind: 'scenery', side: -1.32, seed: d });
+      drawList.push({ dist: d, kind: 'scenery', side: 1.32, seed: d + 7 });
+    }
+
+    // Interactive Track Objects
+    for (const obj of r.objects) {
+      if (obj.hit && obj.kind !== 'mega_ramp' && obj.kind !== 'ramp' && obj.kind !== 'finish') continue;
+      const dz = obj.dist - r.dist;
+      if (dz < -4 || dz > MAX_DRAW_DIST) continue;
+      drawList.push({ dist: obj.dist, kind: 'obj', obj });
+    }
+
+    // Head-to-Head 3D Rival Sleigh Racer!
+    const rivalDz = r.rivalDist - r.dist;
+    if (rivalDz > -3 && rivalDz < MAX_DRAW_DIST) {
+      drawList.push({ dist: r.rivalDist, kind: 'rival' });
+    }
+
+    // Sort strictly back-to-front (largest dist first!)
+    drawList.sort((a, b) => b.dist - a.dist);
+
+    for (const item of drawList) {
+      if (item.kind === 'scenery') {
+        const p = project3DPoint(item.side, item.dist, 0, camera, STAGE_W, STAGE_H);
+        if (!p || p.y < horizonY - 40) continue;
+        this.drawSleighScenery3D(ctx, p, isXmas, item.seed);
+      } else if (item.kind === 'rival') {
+        this.drawRivalSleigh3D(ctx, r, camera, isXmas);
+      } else if (item.kind === 'obj') {
+        this.drawSleighObject3D(ctx, item.obj, camera, isXmas);
+      }
+    }
+
+    // 5. Foreground 3D Hero Sleigh (Rudolph Sleigh / Sunrise Cloud Sleigh) + Shadow + Powder Spray!
+    const heroGround = project3DPoint(r.trackX, r.dist + 2.6, 0, camera, STAGE_W, STAGE_H);
+    const heroX = heroGround ? heroGround.x : (STAGE_W * 0.5 + r.trackX * 155);
+    const groundY = 604;
+    const airLiftPx = r.airY * 32;
+    const heroY = groundY - airLiftPx;
+    const airScale = 1 + Math.min(0.42, r.airY * 0.08);
+    const blink = s.invulnTimer > 0 && Math.floor(this.time * 16) % 2 === 0;
+
+    // Emit live snow powder / golden cloud spray particles when carving on the ground!
+    if (r.airY <= 0.05 && Math.abs(r.steerVx) > 0.35 && Math.random() < 0.65) {
+      this.particles.push({
+        x: heroX + (r.steerVx > 0 ? -26 : 26) + (Math.random() - 0.5) * 14,
+        y: groundY + 30,
+        vx: -r.steerVx * 65 + (Math.random() - 0.5) * 40,
+        vy: -30 - Math.random() * 55,
+        color: isXmas ? '#ffffff' : '#ffe875',
+        size: 3 + Math.random() * 4,
+        kind: 'spark',
+        rot: 0,
+        vrot: 0,
+        life: 0.28 + Math.random() * 0.16,
+        maxLife: 0.44
+      });
+    }
+
+    // Ground Contact Shadow (shrinks & softens as Chusi flies higher in Big Air!)
+    ctx.save();
+    const shScale = Math.max(0.42, 1 - r.airY * 0.09);
+    ctx.fillStyle = `rgba(18, 22, 48, ${Math.max(0.14, 0.38 - r.airY * 0.04)})`;
+    ctx.beginPath();
+    ctx.ellipse(heroX, groundY + 34, 52 * shScale, 15 * shScale, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Downhill Headlight / Sunrise Beam projecting ahead onto the snow!
+    if (r.airY < 0.6) {
+      ctx.globalCompositeOperation = 'lighter';
+      const beamG = ctx.createRadialGradient(heroX, groundY - 38, 8, heroX, groundY - 95, 115);
+      beamG.addColorStop(0, isXmas ? 'rgba(255, 95, 120, 0.32)' : 'rgba(255, 220, 95, 0.38)');
+      beamG.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      ctx.fillStyle = beamG;
+      ctx.beginPath();
+      ctx.moveTo(heroX - 24, groundY - 12);
+      ctx.lineTo(heroX - 78, groundY - 145);
+      ctx.lineTo(heroX + 78, groundY - 145);
+      ctx.lineTo(heroX + 24, groundY - 12);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // Draw Hero Sleigh Sprite with Carve Banking + 360° Air Trick Spin!
+    ctx.save();
+    const bob = r.airY > 0.05 ? 0 : Math.sin(this.time * 18) * 2.5;
+    ctx.translate(heroX, heroY + bob);
+    if (blink) ctx.globalAlpha = 0.55;
+    const spinRot = r.trickSpin > 0 ? r.trickSpin * Math.PI * 2 : 0;
+    const bankTilt = Math.max(-0.34, Math.min(0.34, r.steerVx * 0.24));
+    ctx.rotate(bankTilt + spinRot);
+    ctx.scale(airScale, airScale);
+
+    // Turbo or Trick golden halo!
+    if (isTurbo || r.trickSpin > 0) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const ag = ctx.createRadialGradient(0, 0, 12, 0, 0, 72);
+      ag.addColorStop(0, isTurbo ? 'rgba(255, 123, 0, 0.62)' : 'rgba(255, 232, 117, 0.62)');
+      ag.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      ctx.fillStyle = ag;
+      ctx.beginPath();
+      ctx.arc(0, 0, 72, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    const heroImg = this.getChusiSprite(s);
+    const drawSize = 128;
+    if (heroImg && heroImg.complete && heroImg.naturalWidth > 0) {
+      const asp = heroImg.naturalWidth / heroImg.naturalHeight;
+      const dw = drawSize * asp;
+      ctx.shadowColor = isXmas ? '#ff4b6e' : '#ffd83b';
+      ctx.shadowBlur = isTurbo ? 22 : 12;
+      ctx.drawImage(heroImg, -dw / 2, -drawSize / 2, dw, drawSize);
+    }
+    ctx.restore();
+
+    // Shield Dome on Sleigh
+    if (s.shield > 0) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(77, 225, 214, 0.85)';
+      ctx.fillStyle = 'rgba(77, 225, 214, 0.12)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(heroX, heroY, 56 * airScale, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Air Trick Prompt Floating Pill while airborne!
+    if (r.airY > 0.55 && !r.trickDoneInJump) {
+      ctx.save();
+      const pulse = 1 + Math.sin(this.time * 16) * 0.08;
+      ctx.translate(heroX, heroY - 76);
+      ctx.scale(pulse, pulse);
+      drawRoundedRect(ctx, -64, -14, 128, 26, 13);
+      ctx.fillStyle = 'rgba(20, 12, 42, 0.92)';
+      ctx.fill();
+      ctx.strokeStyle = '#ffe875';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.fillStyle = '#ffe875';
+      ctx.font = '900 12px "Pretendard", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('🌀 버튼 터치 → 360° 트릭!', 0, 3);
+      ctx.restore();
+    }
+
+    // 6. High-Speed Downhill Radial Wind Speedlines!
+    if (r.speed >= 58 || isTurbo || r.boostTimer > 0) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const intensity = isTurbo ? 0.65 : Math.min(0.45, (r.speed - 54) / 55);
+      ctx.strokeStyle = isTurbo ? `rgba(255, 190, 60, ${intensity})` : `rgba(255, 255, 255, ${intensity})`;
+      ctx.lineWidth = isTurbo ? 2.6 : 1.6;
+      for (let i = 0; i < 16; i++) {
+        const ang = (i / 16) * Math.PI * 2 + Math.sin(this.time * 4 + i) * 0.05;
+        const r1 = 150 + ((this.time * 420 + i * 37) % 160);
+        const r2 = r1 + (isTurbo ? 85 : 52);
+        ctx.beginPath();
+        ctx.moveTo(STAGE_W * 0.5 + Math.cos(ang) * r1, horizonY + 80 + Math.sin(ang) * r1);
+        ctx.lineTo(STAGE_W * 0.5 + Math.cos(ang) * r2, horizonY + 80 + Math.sin(ang) * r2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // 7. Live 3D Course Mini-Progress Bar (Chusi vs Rival to Finish Flag!)
+    this.drawSleighMiniMap(ctx, r, isXmas);
+
+    // 8. Shockwaves, Particles, Snow/Sunrise Ambience, Popups, Cut-In & Banners
+    this.updateAndDrawShockwaves(ctx, dt);
+    this.updateAndDrawParticles(ctx, dt);
+    this.drawSeasonalAmbience(ctx, s, dt);
+    this.drawPopups(ctx, s);
+    if (s.cutIn) this.drawCutIn(ctx, s.cutIn, s);
+    if (s.bannerTimer > 0 && !s.cutIn) this.drawBanner(ctx, s);
+  }
+
+  drawSleighScenery3D(ctx, p, isXmas, seed) {
+    const h = Math.max(8, p.scale * 11.5);
+    const w = h * 0.62;
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    if (isXmas) {
+      // 3D Snowy Christmas Pine Tree + Golden Star!
+      ctx.fillStyle = '#4a2e1d';
+      ctx.fillRect(-w * 0.12, -h * 0.22, w * 0.24, h * 0.22);
+      ctx.fillStyle = seed % 2 === 0 ? '#166534' : '#14532d';
+      for (let tier = 0; tier < 3; tier++) {
+        const ty = -h * (0.22 + tier * 0.24);
+        const tw = w * (0.55 - tier * 0.12);
+        ctx.beginPath();
+        ctx.moveTo(0, ty - h * 0.34);
+        ctx.lineTo(-tw, ty);
+        ctx.lineTo(tw, ty);
+        ctx.closePath();
+        ctx.fill();
+        // Snow cap on branches
+        ctx.fillStyle = '#e8f5ff';
+        ctx.beginPath();
+        ctx.moveTo(0, ty - h * 0.34);
+        ctx.lineTo(-tw * 0.45, ty - h * 0.18);
+        ctx.lineTo(tw * 0.45, ty - h * 0.18);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = seed % 2 === 0 ? '#166534' : '#14532d';
+      }
+      if (h > 22) drawStar(ctx, 0, -h * 1.04, Math.max(3, w * 0.14), '#ffe066');
+    } else {
+      // 3D Korean Cheongsachorong Lantern Gate Post!
+      ctx.fillStyle = '#7c2d12';
+      ctx.fillRect(-w * 0.08, -h * 0.95, w * 0.16, h * 0.95);
+      ctx.fillRect(-w * 0.34, -h * 0.96, w * 0.68, Math.max(2, h * 0.08));
+      // Glowing red/blue lantern orb
+      const lr = Math.max(3, w * 0.2);
+      ctx.fillStyle = '#ff3b5c';
+      ctx.beginPath();
+      ctx.arc(0, -h * 0.78, lr, Math.PI, 0);
+      ctx.fill();
+      ctx.fillStyle = '#38bdf8';
+      ctx.beginPath();
+      ctx.arc(0, -h * 0.78, lr, 0, Math.PI);
+      ctx.fill();
+      ctx.strokeStyle = '#ffd83b';
+      ctx.lineWidth = Math.max(1, lr * 0.22);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  drawSleighObject3D(ctx, obj, camera, isXmas) {
+    const p = project3DPoint(obj.trackX, obj.dist, obj.altY || 0, camera, STAGE_W, STAGE_H);
+    if (!p) return;
+    const sc = p.scale;
+
+    ctx.save();
+    if (obj.kind === 'mega_ramp' || obj.kind === 'ramp') {
+      const rw = (obj.width * 0.5) * p.roadHalfW;
+      const rh = Math.max(6, sc * (obj.kind === 'mega_ramp' ? 4.4 : 3.2));
+      const grad = ctx.createLinearGradient(p.x, p.y - rh, p.x, p.y);
+      grad.addColorStop(0, obj.kind === 'mega_ramp' ? '#ffd83b' : '#4de1d6');
+      grad.addColorStop(1, obj.kind === 'mega_ramp' ? '#ff4b6e' : '#0284c7');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.moveTo(p.x - rw * 0.88, p.y - rh);
+      ctx.lineTo(p.x + rw * 0.88, p.y - rh);
+      ctx.lineTo(p.x + rw, p.y);
+      ctx.lineTo(p.x - rw, p.y);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = Math.max(1.5, sc * 0.25);
+      ctx.stroke();
+      if (sc > 3.5) {
+        ctx.fillStyle = '#180d2e';
+        ctx.font = `900 ${Math.min(16, Math.max(9, Math.round(sc * 1.45)))}px "Pretendard", sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.fillText(obj.kind === 'mega_ramp' ? '▲▲ BIG JUMP! ▲▲' : '▲ JUMP ▲', p.x, p.y - rh * 0.34);
+      }
+    } else if (obj.kind === 'sky_ring') {
+      const groundP = project3DPoint(obj.trackX, obj.dist, 0, camera, STAGE_W, STAGE_H);
+      const rad = Math.max(6, sc * 3.1);
+      // Faint guide beam down to snow so player can align mid-air!
+      if (groundP) {
+        ctx.strokeStyle = 'rgba(255, 224, 102, 0.32)';
+        ctx.lineWidth = Math.max(1, sc * 0.2);
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y + rad);
+        ctx.lineTo(groundP.x, groundP.y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      ctx.strokeStyle = '#ffe875';
+      ctx.lineWidth = Math.max(2, sc * 0.55);
+      ctx.shadowColor = '#ffd83b';
+      ctx.shadowBlur = 12;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, rad, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+      if (sc > 3) {
+        ctx.font = `${Math.min(24, Math.max(10, Math.round(rad * 1.15)))}px sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(isXmas ? '🎁' : '🧧', p.x, p.y);
+      }
+    } else if (obj.kind === 'gate') {
+      const gw = (obj.width * 0.5) * p.roadHalfW;
+      const ph = Math.max(10, sc * 7.2);
+      const pw = Math.max(2, sc * 0.55);
+      // Glowing banner ribbon between poles
+      ctx.fillStyle = isXmas ? 'rgba(56, 239, 125, 0.72)' : 'rgba(255, 216, 59, 0.78)';
+      ctx.fillRect(p.x - gw, p.y - ph * 0.92, gw * 2, Math.max(3, ph * 0.22));
+      // Left & right poles
+      ctx.fillStyle = isXmas ? '#ff3b6b' : '#e63956';
+      ctx.fillRect(p.x - gw - pw * 0.5, p.y - ph, pw, ph);
+      ctx.fillRect(p.x + gw - pw * 0.5, p.y - ph, pw, ph);
+      if (sc > 4.2) {
+        ctx.fillStyle = '#140c28';
+        ctx.font = `900 ${Math.min(13, Math.max(8, Math.round(sc * 1.1)))}px "Pretendard", sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.fillText('⚡ BOOST', p.x, p.y - ph * 0.76);
+      }
+    } else if (obj.kind === 'gift') {
+      const sz = Math.max(6, sc * 2.5);
+      const bob = Math.sin(this.time * 8 + obj.id) * sc * 0.35;
+      ctx.fillStyle = isXmas ? 'rgba(255, 75, 110, 0.32)' : 'rgba(255, 216, 59, 0.35)';
+      ctx.beginPath();
+      ctx.arc(p.x, p.y - sz + bob, sz * 1.25, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.font = `${Math.min(34, Math.max(10, Math.round(sz * 1.75)))}px sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(isXmas ? '🎁' : '🧧', p.x, p.y - sz + bob);
+    } else if (obj.kind === 'obstacle') {
+      const sz = Math.max(8, sc * 4.2);
+      // Snow shadow
+      ctx.fillStyle = 'rgba(20, 24, 52, 0.3)';
+      ctx.beginPath();
+      ctx.ellipse(p.x, p.y, sz * 0.72, sz * 0.24, 0, 0, Math.PI * 2);
+      ctx.fill();
+      if (isXmas && obj.subType === 'snowman') {
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(p.x, p.y - sz * 0.45, sz * 0.52, 0, Math.PI * 2);
+        ctx.arc(p.x, p.y - sz * 1.1, sz * 0.36, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ff3b6b';
+        ctx.fillRect(p.x - sz * 0.36, p.y - sz * 0.82, sz * 0.72, Math.max(2, sz * 0.14));
+        ctx.fillStyle = '#ff7b00';
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y - sz * 1.12);
+        ctx.lineTo(p.x + sz * 0.32, p.y - sz * 1.04);
+        ctx.lineTo(p.x, p.y - sz * 0.98);
+        ctx.closePath();
+        ctx.fill();
+      } else {
+        ctx.fillStyle = isXmas ? '#60a5fa' : '#9f1239';
+        drawRoundedRect(ctx, p.x - sz * 0.55, p.y - sz * 0.95, sz * 1.1, sz * 0.95, sz * 0.24);
+        ctx.fill();
+        ctx.strokeStyle = isXmas ? '#e0f2fe' : '#ffd83b';
+        ctx.lineWidth = Math.max(1.5, sc * 0.22);
+        ctx.stroke();
+        if (sc > 4) {
+          ctx.font = `${Math.min(24, Math.max(10, Math.round(sz * 0.7)))}px sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(isXmas ? '🧊' : '🥁', p.x, p.y - sz * 0.48);
+        }
+      }
+    } else if (obj.kind === 'fan_cheer') {
+      const sz = Math.max(10, sc * 5.2);
+      const sprite = obj.isNeka ? this.otakuSprites.neka : this.otakuSprites.oshi;
+      const hop = Math.abs(Math.sin(this.time * 9 + obj.id)) * sc * 0.8;
+      if (sprite && sprite.complete && sprite.naturalWidth > 0) {
+        const dw = sz * (sprite.naturalWidth / sprite.naturalHeight);
+        ctx.drawImage(sprite, p.x - dw / 2, p.y - sz - hop, dw, sz);
+      }
+      if (obj.isNeka && sc > 3.5) {
+        ctx.fillStyle = '#ffdf4d';
+        ctx.font = `900 ${Math.min(13, Math.max(9, Math.round(sc * 1.1)))}px "Pretendard", sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.fillText('👑 네카!', p.x, p.y - sz - hop - 6);
+      }
+    } else if (obj.kind === 'finish') {
+      const gw = p.roadHalfW * 1.08;
+      const ph = Math.max(18, sc * 12);
+      const pw = Math.max(4, sc * 1.1);
+      // Giant 3D Checkered Finish Arch!
+      ctx.fillStyle = '#180d2e';
+      ctx.fillRect(p.x - gw - pw * 0.5, p.y - ph, pw, ph);
+      ctx.fillRect(p.x + gw - pw * 0.5, p.y - ph, pw, ph);
+      const bh = Math.max(8, ph * 0.28);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(p.x - gw, p.y - ph, gw * 2, bh);
+      // Checkered tiles
+      const cols = 10;
+      const cw = (gw * 2) / cols;
+      ctx.fillStyle = '#180d2e';
+      for (let c = 0; c < cols; c++) {
+        if (c % 2 === 0) ctx.fillRect(p.x - gw + c * cw, p.y - ph, cw, bh * 0.5);
+        else ctx.fillRect(p.x - gw + c * cw, p.y - ph + bh * 0.5, cw, bh * 0.5);
+      }
+      if (sc > 3.2) {
+        ctx.fillStyle = '#ffd83b';
+        ctx.font = `900 ${Math.min(18, Math.max(10, Math.round(sc * 1.5)))}px "Pretendard", sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.strokeStyle = '#180d2e';
+        ctx.lineWidth = 3;
+        ctx.strokeText('🏁 FINISH!! 🏁', p.x, p.y - ph - 6);
+        ctx.fillText('🏁 FINISH!! 🏁', p.x, p.y - ph - 6);
+      }
+    }
+    ctx.restore();
+  }
+
+  drawRivalSleigh3D(ctx, r, camera, isXmas) {
+    const pGround = project3DPoint(r.rivalX, r.rivalDist, 0, camera, STAGE_W, STAGE_H);
+    const pAir = project3DPoint(r.rivalX, r.rivalDist, r.rivalAirY || 0, camera, STAGE_W, STAGE_H);
+    if (!pGround || !pAir) return;
+    const sc = pAir.scale;
+    const sz = Math.max(16, Math.min(118, sc * 7.8));
+
+    ctx.save();
+    // Snow shadow
+    ctx.fillStyle = 'rgba(20, 12, 42, 0.34)';
+    ctx.beginPath();
+    ctx.ellipse(pGround.x, pGround.y, sz * 0.42, sz * 0.14, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Glowing rival sled base
+    ctx.fillStyle = isXmas ? '#00d4ff' : '#9d4edd';
+    ctx.beginPath();
+    ctx.ellipse(pAir.x, pAir.y - sz * 0.12, sz * 0.48, sz * 0.18, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    const rImg = this.sprites[r.rivalIdolId];
+    if (rImg && rImg.complete && rImg.naturalWidth > 0) {
+      const dw = sz * (rImg.naturalWidth / rImg.naturalHeight);
+      ctx.shadowColor = isXmas ? '#00d4ff' : '#9d4edd';
+      ctx.shadowBlur = 10;
+      ctx.drawImage(rImg, pAir.x - dw / 2, pAir.y - sz * 0.96, dw, sz);
+      ctx.shadowBlur = 0;
+    }
+
+    if (sc > 2.6) {
+      ctx.font = '900 10px "Pretendard", sans-serif';
+      ctx.textAlign = 'center';
+      const tag = r.rivalTauntTimer > 0 && r.rivalTaunt ? r.rivalTaunt : `⚔️ ${r.rivalName}`;
+      const tw = ctx.measureText(tag).width + 12;
+      drawRoundedRect(ctx, pAir.x - tw / 2, pAir.y - sz - 22, tw, 18, 9);
+      ctx.fillStyle = 'rgba(20, 10, 42, 0.88)';
+      ctx.fill();
+      ctx.strokeStyle = isXmas ? '#00d4ff' : '#c084fc';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.fillStyle = '#fff';
+      ctx.fillText(tag, pAir.x, pAir.y - sz - 9.5);
+    }
+    ctx.restore();
+  }
+
+  drawSleighMiniMap(ctx, r, isXmas) {
+    // Sleek vertical mini race track on right edge showing Chusi vs Rival climbing to Finish!
+    const x = STAGE_W - 22;
+    const topY = 178;
+    const h = 210;
+    const pPct = Math.max(0, Math.min(1, r.dist / r.courseLength));
+    const rPct = Math.max(0, Math.min(1, r.rivalDist / r.courseLength));
+
+    ctx.save();
+    drawRoundedRect(ctx, x - 7, topY - 12, 14, h + 24, 7);
+    ctx.fillStyle = 'rgba(14, 10, 32, 0.72)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+
+    // Finish flag at top (since you race toward Finish!)
+    ctx.font = '11px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('🏁', x, topY - 1);
+
+    // Mega jump tick marks
+    ctx.fillStyle = '#4de1d6';
+    for (const jd of MEGA_JUMP_DISTS) {
+      const jy = topY + h * (1 - jd / r.courseLength);
+      ctx.fillRect(x - 4, jy - 1, 8, 2);
+    }
+
+    // Rival dot
+    const ry = topY + h * (1 - rPct);
+    ctx.fillStyle = isXmas ? '#00d4ff' : '#c084fc';
+    ctx.beginPath();
+    ctx.arc(x, ry, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Chusi dot
+    const py = topY + h * (1 - pPct);
+    ctx.fillStyle = '#ffd83b';
+    ctx.strokeStyle = '#180d2e';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(x, py, 5.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
     ctx.restore();
   }
 }

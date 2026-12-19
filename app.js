@@ -177,9 +177,12 @@ function applySeasonalTheme() {
     $('season-btn-thumb').src = stageCfg.rideSkin;
     $('season-play-label').textContent = stageCfg.buttonLabel;
     const clears = save.seasonalClears?.[stageSid] || 0;
-    $('season-play-sub').textContent = clears > 0
-      ? `✨ ${clears}회 완주 · ${stageCfg.specialStage.mountName} 특급 질주!`
-      : stageCfg.buttonSub;
+    const bestT = save.bestSleighTimes?.[stageSid];
+    $('season-play-sub').textContent = bestT
+      ? `🏆 최단 ${bestT}초 · ${clears}회 완주 · 3D 다운힐 점프 레이스!`
+      : clears > 0
+        ? `✨ ${clears}회 완주 · 3D 다운힐 점프 레이스!`
+        : stageCfg.buttonSub;
   }
 }
 
@@ -484,11 +487,12 @@ function updateHome() {
 
 function updatePlayHUD() {
   const s = engine.state;
+  const r = s.kind === 'seasonal' ? s.sleigh : null;
   const shortVenue = (s.stageConfig.venue || '').split('·')[0].trim();
-  const stageName = s.kind === 'story'
-    ? `CH.${s.stageConfig.number} ${shortVenue}`
-    : s.kind === 'seasonal'
-      ? `${s.stageConfig.mountName || '특집'} · ${s.stageConfig.number}`
+  const stageName = r
+    ? `${r.rank === 1 ? '🏆 1ST' : '🥈 2ND'} · ${Math.min(r.courseLength, Math.floor(r.dist))}m / ${r.courseLength}m`
+    : s.kind === 'story'
+      ? `CH.${s.stageConfig.number} ${shortVenue}`
       : s.kind === 'boss_rush'
         ? `🔥 RUSH ${s.bossRushRound + 1}/3 · ${s.bossRushTotalTime.toFixed(1)}s`
         : s.stageConfig.title;
@@ -498,8 +502,14 @@ function updatePlayHUD() {
   const shieldMark = s.shield > 0 ? ' 🛡'.repeat(s.shield) : '';
   $('hud-hearts').textContent = `${fullHearts}${emptyHearts}${shieldMark}`;
   $('hud-score').textContent = s.score.toLocaleString('ko-KR');
-  $('hud-fans').textContent = `관객 ${s.fans}명`;
-  $('hud-cheki').textContent = `📸 체키권 ${s.chekiCount}`;
+  if (r) {
+    const kmh = Math.round(r.speed * 2.2);
+    $('hud-fans').textContent = r.airY > 0.35 ? `✈️ BIG AIR! · ${kmh} km/h` : `🛷 ${kmh} km/h`;
+    $('hud-cheki').textContent = `${r.seasonId === 'christmas' ? '🎁' : '🧧'} ${r.giftsCollected} · 🏂점프 ${r.jumpCount}`;
+  } else {
+    $('hud-fans').textContent = `관객 ${s.fans}명`;
+    $('hud-cheki').textContent = `📸 체키권 ${s.chekiCount}`;
+  }
   const gritEl = $('hud-grit');
   if (gritEl) {
     gritEl.hidden = !s.bossActive;
@@ -512,7 +522,7 @@ function updatePlayHUD() {
   }
   const nekaEl = $('hud-neka');
   if (nekaEl) {
-    const showNeka = Boolean(s.nekaCurrentLane || s.stageConfig?.nekaConfig?.enabled);
+    const showNeka = !r && Boolean(s.nekaCurrentLane || s.stageConfig?.nekaConfig?.enabled);
     nekaEl.hidden = !showNeka;
     if (showNeka) {
       const danger = s.nekaStatus === 'tempted';
@@ -561,7 +571,9 @@ function updatePlayHUD() {
     }
   }
 
-  const pct = s.bossActive ? 100 : Math.min(100, (s.stageTime / Math.max(1, s.stageConfig.duration)) * 100);
+  const pct = r
+    ? Math.min(100, (r.dist / Math.max(1, r.courseLength)) * 100)
+    : s.bossActive ? 100 : Math.min(100, (s.stageTime / Math.max(1, s.stageConfig.duration)) * 100);
   $('hud-progress').style.width = `${pct}%`;
 
   const comboEl = $('hud-combo');
@@ -575,11 +587,23 @@ function updatePlayHUD() {
 
   const kbNames = ['', '🔦 Lv.1 싱글 킹블', '🔦 Lv.2 더블 킹블', '✨ Lv.3 3갈래 킹블', '🌈 Lv.4 레인보우 MAX'];
   const kbEl = $('hud-kb');
-  const mountPrefix = s.mountType ? `${s.stageConfig?.mountName || '썰매'} · ` : '';
-  kbEl.textContent = s.frontRowHot
-    ? `⚡ 최전열 ×1.25 · ${mountPrefix}${kbNames[s.kingbladeLv] || kbNames[1]}`
-    : `${mountPrefix}${kbNames[s.kingbladeLv] || kbNames[1]}`;
-  kbEl.classList.toggle('is-front-hot', Boolean(s.frontRowHot));
+  if (r) {
+    const statusTxt = r.turboTimer > 0
+      ? '🔥 HYPER TURBO!!'
+      : r.airY > 0.45
+        ? '🌀 공중 트릭 가능!'
+        : r.slipstreamTimer > 0.2
+          ? '💨 슬립스트림 가속!'
+          : `⛳ 게이트 ${r.gatesHit} · 트릭 ${r.trickCount}`;
+    kbEl.textContent = `${s.stageConfig?.mountName || '3D 썰매'} · ${statusTxt}`;
+    kbEl.classList.toggle('is-front-hot', r.turboTimer > 0 || r.airY > 0.45);
+  } else {
+    const mountPrefix = s.mountType ? `${s.stageConfig?.mountName || '썰매'} · ` : '';
+    kbEl.textContent = s.frontRowHot
+      ? `⚡ 최전열 ×1.25 · ${mountPrefix}${kbNames[s.kingbladeLv] || kbNames[1]}`
+      : `${mountPrefix}${kbNames[s.kingbladeLv] || kbNames[1]}`;
+    kbEl.classList.toggle('is-front-hot', Boolean(s.frontRowHot));
+  }
 
   const activeIds = [...s.squad];
   if (s.tourGuestId && !activeIds.includes(s.tourGuestId)) activeIds.push(s.tourGuestId);
@@ -603,9 +627,16 @@ function updatePlayHUD() {
   const activeBurst = s.uoTimer > 0 || s.feverTimer > 0;
   const burstBtn = $('burst-btn');
   burstBtn.classList.toggle('is-ready', ready || activeBurst);
-  $('burst-ring').style.background = `conic-gradient(${s.uoTimer > 0 ? '#ff7b00' : '#ffd83b'} ${feverPct * 3.6}deg, rgba(255,255,255,0.16) 0deg)`;
-  $('burst-label').textContent = s.uoTimer > 0 ? 'UO!!' : s.feverTimer > 0 ? 'FEVER!' : ready ? '터치!' : 'FEVER';
-  $('burst-pct').textContent = activeBurst ? `${Math.max(s.uoTimer, s.feverTimer).toFixed(1)}s` : `${feverPct}%`;
+  if (r) {
+    const canAirTrick = r.airY > 0.45 && !r.trickDoneInJump;
+    $('burst-ring').style.background = `conic-gradient(${canAirTrick ? '#4de1d6' : r.turboTimer > 0 ? '#ff7b00' : '#ffd83b'} ${(canAirTrick ? 100 : feverPct) * 3.6}deg, rgba(255,255,255,0.16) 0deg)`;
+    $('burst-label').textContent = canAirTrick ? 'TRICK!' : r.turboTimer > 0 ? 'TURBO!' : ready ? 'TURBO!' : 'TURBO';
+    $('burst-pct').textContent = canAirTrick ? '360°!' : r.turboTimer > 0 ? `${r.turboTimer.toFixed(1)}s` : `${feverPct}%`;
+  } else {
+    $('burst-ring').style.background = `conic-gradient(${s.uoTimer > 0 ? '#ff7b00' : '#ffd83b'} ${feverPct * 3.6}deg, rgba(255,255,255,0.16) 0deg)`;
+    $('burst-label').textContent = s.uoTimer > 0 ? 'UO!!' : s.feverTimer > 0 ? 'FEVER!' : ready ? '터치!' : 'FEVER';
+    $('burst-pct').textContent = activeBurst ? `${Math.max(s.uoTimer, s.feverTimer).toFixed(1)}s` : `${feverPct}%`;
+  }
 
   // Dynamic 6-theme BGM Switching (Seasonal Xmas/NewYear vs Live vs Cyber/Rock/Eclipse Boss!)
   const curSeason = activeSeasonId();
@@ -621,7 +652,7 @@ function updatePlayHUD() {
             ? 'boss_eclipse'
             : 'live';
   audio?.setBgmTheme?.(bgmTheme);
-  audio?.setBgmFast(s.uoTimer > 0 || s.feverTimer > 0 || s.mixTimer > 0 || s.bossPhase >= 3);
+  audio?.setBgmFast(r ? (r.turboTimer > 0 || r.boostTimer > 0 || r.speed >= 68) : (s.uoTimer > 0 || s.feverTimer > 0 || s.mixTimer > 0 || s.bossPhase >= 3));
 }
 
 function recordDiscovery(type, id) {
@@ -665,6 +696,20 @@ function onEngineEvent(ev) {
   if (ev.type === 'graze') {
     sfx('graze');
     if (save.settings.haptics && navigator.vibrate) navigator.vibrate(9);
+  }
+  if (ev.type === 'sleigh_jump') {
+    sfx('jump');
+    if (save.settings.haptics && navigator.vibrate) navigator.vibrate(ev.mega ? [14, 18, 22] : 12);
+  }
+  if (ev.type === 'sleigh_trick') {
+    sfx('trick');
+    if (save.settings.haptics && navigator.vibrate) navigator.vibrate([12, 16, 20]);
+  }
+  if (ev.type === 'sleigh_gate') {
+    sfx('gate');
+  }
+  if (ev.type === 'sleigh_land' || ev.type === 'perfect') {
+    sfx('perfect');
   }
   if (ev.type === 'cutin') {
     sfx('cutin');
@@ -854,6 +899,7 @@ function launchStoryChapter(chapterIndex, playPreStory = true) {
     engine.startStory(chapterIndex, save.selectedSquad, dailyFortune(), opts);
     setScreen('play');
     updatePlayHUD();
+    $('drag-hint').textContent = '✦ 상하좌우 드래그로 자유 이동 & 레스 발사! ✦';
     $('drag-hint').hidden = false;
     setTimeout(() => { if (screen === 'play') $('drag-hint').hidden = true; }, 3200);
   };
@@ -908,8 +954,10 @@ function launchSeasonalStage(seasonId = null, playIntro = true) {
     engine.startSeasonalStage(stageCfg, save.selectedSquad, dailyFortune(), opts);
     setScreen('play');
     updatePlayHUD();
-    $('drag-hint').hidden = false;
-    setTimeout(() => { if (screen === 'play') $('drag-hint').hidden = true; }, 3200);
+    const hint = $('drag-hint');
+    hint.textContent = '✦ 좌우 드래그 3D 카빙 · 점프 구간 공중 터치로 360° 트릭! ✦';
+    hint.hidden = false;
+    setTimeout(() => { if (screen === 'play') hint.hidden = true; }, 3800);
   };
 
   if (playIntro && stageCfg.intro?.length) {
@@ -1140,7 +1188,7 @@ function handleStageClear(ev) {
   const sCfg = ev.kind === 'seasonal' ? (SEASON_CONFIGS[ev.seasonId] || SEASON_CONFIGS.christmas) : null;
   const unlockNotes = [];
   const spGain = ev.kind === 'seasonal'
-    ? (sCfg?.specialStage?.rewardSp || 120) + (ev.finisherPerfects || 0) * 15
+    ? (sCfg?.specialStage?.rewardSp || 120) + (ev.sleighFinishRank === 1 ? 60 : 0) + (ev.sleighTricks || 0) * 15
     : ev.kind === 'boss_rush'
       ? 150
       : (ev.rivalTeamId ? 45 : 25) + (ev.finisherPerfects || 0) * 10;
@@ -1149,8 +1197,16 @@ function handleStageClear(ev) {
 
   if (ev.kind === 'seasonal' && sCfg) {
     if (!save.seasonalClears) save.seasonalClears = { christmas: 0, newyear: 0 };
+    if (!save.bestSleighTimes) save.bestSleighTimes = { christmas: null, newyear: null };
     const prevClears = save.seasonalClears[sCfg.id] || 0;
     save.seasonalClears[sCfg.id] = prevClears + 1;
+    if (ev.sleighFinishRank === 1) {
+      unlockNotes.push(`🏆 3D 다운힐 레이스 1위 우승 보너스! (+60 SP · ${ev.sleighRaceTime}초)`);
+    }
+    if (ev.sleighRaceTime && (!save.bestSleighTimes[sCfg.id] || ev.sleighRaceTime < save.bestSleighTimes[sCfg.id])) {
+      save.bestSleighTimes[sCfg.id] = ev.sleighRaceTime;
+      unlockNotes.push(`⏱️ 3D 다운힐 최단 기록 갱신: ${ev.sleighRaceTime}초!!`);
+    }
     if (prevClears === 0 && sCfg.specialStage.rewardTicket) {
       grantScoutTickets(sCfg.specialStage.rewardTicket, `${sCfg.label} 특별 스테이지 최초 완주!`);
       unlockNotes.push(`🎫 스카우트 티켓 +${sCfg.specialStage.rewardTicket} 획득!`);
@@ -1234,12 +1290,12 @@ function handleStageClear(ev) {
       if (save.settings.sound) audio?.cue('rank');
     }
     $('result-eyebrow').textContent = ev.kind === 'seasonal'
-      ? `${sCfg.label} SPECIAL CLEAR!!`
+      ? (ev.sleighFinishRank === 1 ? `🏆 1ST PLACE · ${sCfg.label}` : `🥈 2ND PLACE · ${sCfg.label}`)
       : ev.kind === 'boss_rush'
         ? '🔥 BOSS RUSH ALL CLEAR!!'
         : `CH.${ch.number} LIVE CLEAR!`;
     $('result-title').textContent = ev.kind === 'seasonal'
-      ? `${sCfg.specialStage.mountName} 대성공!!`
+      ? `${sCfg.specialStage.mountName} 완주! (${ev.sleighRaceTime || 0}초)`
       : ev.kind === 'boss_rush'
         ? `3대 라이벌 제패! (${ev.bossRushTime || 0}초)`
         : ch.number === 30
@@ -1250,7 +1306,12 @@ function handleStageClear(ev) {
       : (ev.kind === 'story' && ch?.unlockIdol)
         ? idolSprite(ch.unlockIdol)
         : chusiSprite();
-    $('result-grid').innerHTML = `
+    $('result-grid').innerHTML = ev.kind === 'seasonal' ? `
+      <div class="stat-tile"><small>총 점수</small><strong>${ev.score.toLocaleString('ko-KR')}</strong></div>
+      <div class="stat-tile"><small>최종 순위 · 기록</small><strong>${ev.sleighFinishRank === 1 ? '🏆 1위' : '🥈 2위'} · ${ev.sleighRaceTime || 0}s</strong></div>
+      <div class="stat-tile"><small>점프 · 360° 트릭</small><strong>🏂 ${ev.sleighJumps || 0}회 · 🌀 ${ev.sleighTricks || 0}회</strong></div>
+      <div class="stat-tile"><small>슬라롬 · 체키</small><strong>⚡ ${ev.sleighGates || 0}회 · 📸 ${ev.chekiSnaps}장</strong></div>
+    ` : `
       <div class="stat-tile"><small>총 점수</small><strong>${ev.score.toLocaleString('ko-KR')}</strong></div>
       <div class="stat-tile"><small>입덕 관객</small><strong>${ev.fans}명</strong></div>
       <div class="stat-tile"><small>최대 콤보 · 그레이즈</small><strong>${ev.maxCombo}C · ⚡${ev.grazeCount || 0}</strong></div>
@@ -2851,7 +2912,11 @@ $('hud-sound-btn').addEventListener('click', () => {
 $('hud-pause-btn').addEventListener('click', pauseGame);
 $('news-btn').addEventListener('click', openArchiveModal);
 $('burst-btn').addEventListener('click', () => {
-  if (!engine.triggerBurst(false)) toast('피버 100%가 되면 터뜨릴 수 있어요!');
+  if (!engine.triggerBurst(false)) {
+    toast(engine.state.sleigh
+      ? '점프 공중에서 360° 트릭! 또는 터보 100% 달성 시 발동해요!'
+      : '피버 100%가 되면 터뜨릴 수 있어요!');
+  }
 });
 
 $('cheki-tap-btn').addEventListener('click', triggerChekiTap);

@@ -16,6 +16,7 @@ import {
   deckAdvantageAgainst
 } from './data.js';
 import { getTourWave, dailyFortune } from './journey.js';
+import { createSleighRaceState, stepSleighRace, triggerSleighAction } from './sleigh3d.js';
 
 export const STAGE_W = 420;
 export const STAGE_H = 760;
@@ -91,6 +92,7 @@ export class LiveRushEngine {
       kind: 'story',
       seasonId: null,
       mountType: null,
+      sleigh: null,
       chapterIndex: 0,
       waveIndex: 0,
       tourRun: null,
@@ -614,14 +616,19 @@ export class LiveRushEngine {
       s.nekaZoneText = s.seasonId === 'christmas' ? '🎄 성야 특설 객석 탐색 중…' : '🌅 해돋이 객석 탐색 중…';
     }
     this.applyRegimeAndSynergies(s, options);
-    // Apply Special Sleigh Mount Perks!
+    // Initialize True 3D Downhill Sleigh Racing State!
+    s.sleigh = createSleighRaceState(s.seasonId, this.rand);
     s.regimeBonus.feverGainMult *= (stageConfig.mountFeverGainMult || 1.2);
     s.regimeBonus.scoreMult *= (stageConfig.mountScoreMult || 1.2);
     s.shield = Math.min(3, s.shield + 1);
     s.kingbladeLv = Math.max(s.kingbladeLv, 2);
     this.state = s;
-    this.triggerCutIn('chusi', `${stageConfig.mountName} 출격!!`, stageConfig.mountPerk || stageConfig.subtitle, stageConfig.theme.accent, 1.75);
-    this.showBanner(stageConfig.title, stageConfig.venue, stageConfig.theme.accent, 2.8);
+    const cutTitle = s.seasonId === 'christmas' ? '🦌 루돌프 3D 눈썰매 다운힐!' : '🌅 황금 구름 3D 다운힐 레이스!';
+    const cutSub = s.seasonId === 'christmas'
+      ? '좌우 카빙 · 슬라롬 가속 · 점프 구간 360° 트릭으로 1위 골인!'
+      : '복주머니 링 · 해돋이 점프 구간 · 세레나를 추월해 1위 골인!';
+    this.triggerCutIn('chusi', cutTitle, cutSub, stageConfig.theme.accent, 1.7);
+    this.showBanner(stageConfig.title, '2,400m 3D 다운힐 레이스 · 점프대에서 스카이 링을 노려라!', stageConfig.theme.accent, 2.8);
     this.emit({ type: 'start', kind: 'seasonal', seasonId: s.seasonId, mountType: s.mountType, stage: stageConfig });
   }
 
@@ -729,6 +736,11 @@ export class LiveRushEngine {
   }
   nudgeX(delta) { this.state.targetX = clamp(this.state.targetX + delta, 38, STAGE_W - 38); }
   nudgePos(dx, dy) {
+    if (this.state.kind === 'seasonal' && this.state.sleigh) {
+      this.state.sleigh.targetTrackX = clamp(this.state.sleigh.targetTrackX + dx / 155, -0.94, 0.94);
+      this.state.sleigh.tuckAmount = clamp(this.state.sleigh.tuckAmount - dy / 75, -0.7, 1.0);
+      return;
+    }
     this.state.targetX = clamp(this.state.targetX + dx, 38, STAGE_W - 38);
     this.state.targetY = clamp(this.state.targetY + dy, PLAYER_MIN_Y, PLAYER_MAX_Y);
   }
@@ -795,7 +807,12 @@ export class LiveRushEngine {
   }
 
   isBurstReady() {
-    return this.state.fever >= 100 && this.state.feverTimer <= 0 && this.state.uoTimer <= 0;
+    const s = this.state;
+    if (s.kind === 'seasonal' && s.sleigh) {
+      if (s.sleigh.airY > 0.45 && !s.sleigh.trickDoneInJump) return true;
+      return s.fever >= 100 && s.sleigh.turboTimer <= 0;
+    }
+    return s.fever >= 100 && s.feverTimer <= 0 && s.uoTimer <= 0;
   }
 
   receiveExternalCheer(fromName = '동료 팬', text = '앙코르 파이팅!!') {
@@ -815,6 +832,9 @@ export class LiveRushEngine {
   triggerBurst(fromUO = false) {
     const s = this.state;
     if (s.mode !== 'play') return false;
+    if (s.kind === 'seasonal' && s.sleigh) {
+      return triggerSleighAction(this);
+    }
     if (!fromUO && s.fever < 100) return false;
 
     const totalCount = s.squad.length + (s.tourGuestId && !s.squad.includes(s.tourGuestId) ? 1 : 0);
@@ -917,7 +937,12 @@ export class LiveRushEngine {
           activeSkills: [...s.activeSkills],
           finisherPerfects: s.finisherPerfects,
           finisherBonusRecruit: s.finisherBonusRecruit,
-          bossRushTime: s.kind === 'boss_rush' ? Number(s.bossRushTotalTime.toFixed(1)) : null
+          bossRushTime: s.kind === 'boss_rush' ? Number(s.bossRushTotalTime.toFixed(1)) : null,
+          sleighRaceTime: s.sleigh ? Number(s.sleigh.raceTime.toFixed(1)) : null,
+          sleighFinishRank: s.sleigh?.finishRank || null,
+          sleighJumps: s.sleigh?.jumpCount || 0,
+          sleighTricks: s.sleigh?.trickCount || 0,
+          sleighGates: s.sleigh?.gatesHit || 0
         });
       }
       return;
@@ -936,6 +961,12 @@ export class LiveRushEngine {
       if (s.shakeTimer > 0) s.shakeTimer = Math.max(0, s.shakeTimer - consumed);
       clampedDt -= consumed;
       if (clampedDt <= 0.0001) return;
+    }
+
+    // Dedicated True 3D Downhill Sleigh Racing physics loop!
+    if (s.kind === 'seasonal' && s.sleigh) {
+      stepSleighRace(this, clampedDt);
+      return;
     }
 
     s.elapsed += clampedDt;
