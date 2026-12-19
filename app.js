@@ -636,10 +636,11 @@ function updatePlayHUD() {
   const burstBtn = $('burst-btn');
   burstBtn.classList.toggle('is-ready', ready || activeBurst);
   if (r) {
-    const canAirTrick = r.airY > 0.45 && !r.trickDoneInJump;
-    $('burst-ring').style.background = `conic-gradient(${canAirTrick ? '#4de1d6' : r.turboTimer > 0 ? '#ff7b00' : '#ffd83b'} ${(canAirTrick ? 100 : feverPct) * 3.6}deg, rgba(255,255,255,0.16) 0deg)`;
-    $('burst-label').textContent = canAirTrick ? 'TRICK!' : r.turboTimer > 0 ? 'TURBO!' : ready ? 'TURBO!' : 'TURBO';
-    $('burst-pct').textContent = canAirTrick ? '360°!' : r.turboTimer > 0 ? `${r.turboTimer.toFixed(1)}s` : `${feverPct}%`;
+    const canAirTrick = r.airY > 0.42 && (r.tricksInJump || 0) < (r.maxTricksInJump || 1);
+    const isDoubleNext = canAirTrick && (r.tricksInJump || 0) >= 1;
+    $('burst-ring').style.background = `conic-gradient(${isDoubleNext ? '#ff7b00' : canAirTrick ? '#4de1d6' : r.turboTimer > 0 ? '#ff7b00' : '#ffd83b'} ${(canAirTrick ? 100 : feverPct) * 3.6}deg, rgba(255,255,255,0.16) 0deg)`;
+    $('burst-label').textContent = isDoubleNext ? '720°!!' : canAirTrick ? 'TRICK!' : r.turboTimer > 0 ? 'TURBO!' : ready ? 'TURBO!' : 'TURBO';
+    $('burst-pct').textContent = isDoubleNext ? 'DOUBLE!' : canAirTrick ? '360°!' : r.turboTimer > 0 ? `${r.turboTimer.toFixed(1)}s` : `${feverPct}%`;
   } else {
     $('burst-ring').style.background = `conic-gradient(${s.uoTimer > 0 ? '#ff7b00' : '#ffd83b'} ${feverPct * 3.6}deg, rgba(255,255,255,0.16) 0deg)`;
     $('burst-label').textContent = s.uoTimer > 0 ? 'UO!!' : s.feverTimer > 0 ? 'FEVER!' : ready ? '터치!' : 'FEVER';
@@ -660,7 +661,7 @@ function updatePlayHUD() {
             ? 'boss_eclipse'
             : 'live';
   audio?.setBgmTheme?.(bgmTheme);
-  audio?.setBgmFast(r ? (r.turboTimer > 0 || r.boostTimer > 0 || r.speed >= 68) : (s.uoTimer > 0 || s.feverTimer > 0 || s.mixTimer > 0 || s.bossPhase >= 3));
+  audio?.setBgmFast(r ? (r.turboTimer > 0 || r.boostTimer > 0 || r.sector >= 3 || r.speed >= 68) : (s.uoTimer > 0 || s.feverTimer > 0 || s.mixTimer > 0 || s.bossPhase >= 3));
 }
 
 function recordDiscovery(type, id) {
@@ -1344,8 +1345,8 @@ function handleStageClear(ev) {
     $('result-grid').innerHTML = ev.kind === 'seasonal' ? `
       <div class="stat-tile"><small>총 점수</small><strong>${ev.score.toLocaleString('ko-KR')}</strong></div>
       <div class="stat-tile"><small>최종 순위 · 기록</small><strong>${ev.sleighFinishRank === 1 ? '🏆 1위' : '🥈 2위'} · ${ev.sleighRaceTime || 0}s</strong></div>
-      <div class="stat-tile"><small>점프 · 360° 트릭</small><strong>🏂 ${ev.sleighJumps || 0}회 · 🌀 ${ev.sleighTricks || 0}회</strong></div>
-      <div class="stat-tile"><small>슬라롬 · 체키</small><strong>⚡ ${ev.sleighGates || 0}회 · 📸 ${ev.chekiSnaps}장</strong></div>
+      <div class="stat-tile"><small>최장 점프 · 트릭</small><strong>✈️ ${ev.sleighLongestJump || 0}m · 🌀 ${ev.sleighTricks || 0}회</strong></div>
+      <div class="stat-tile"><small>슬라롬 · 아슬아슬</small><strong>⚡ ${ev.sleighGates || 0}회 · 💨 ${ev.sleighCloseCalls || 0}회</strong></div>
     ` : `
       <div class="stat-tile"><small>총 점수</small><strong>${ev.score.toLocaleString('ko-KR')}</strong></div>
       <div class="stat-tile"><small>입덕 관객</small><strong>${ev.fans}명</strong></div>

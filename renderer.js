@@ -1972,6 +1972,17 @@ export class StageRenderer {
       }
     }
 
+    // 2b. Horizon Atmospheric Mist & Snow Glint (melts distant track smoothly into city skyline!)
+    ctx.save();
+    const mistG = ctx.createLinearGradient(0, horizonY - 12, 0, horizonY + 52);
+    const mistCol = isXmas ? (pal?.skyLow || '#4b5b94') : '#ffe285';
+    mistG.addColorStop(0, mistCol);
+    mistG.addColorStop(0.35, isXmas ? 'rgba(210, 235, 255, 0.52)' : 'rgba(255, 224, 155, 0.55)');
+    mistG.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = mistG;
+    ctx.fillRect(0, horizonY - 12, STAGE_W, 64);
+    ctx.restore();
+
     // 3. Carved Twin 3D Sled Runner Snow Tracks trailing behind Chusi!
     if (r.tracks.length >= 2) {
       ctx.save();
@@ -2003,7 +2014,7 @@ export class StageRenderer {
     }
 
     for (const obj of r.objects) {
-      if (obj.hit && obj.kind !== 'mega_ramp' && obj.kind !== 'ramp' && obj.kind !== 'finish') continue;
+      if (obj.hit && !['mega_ramp', 'ramp', 'finish', 'checkpoint', 'boost_pad'].includes(obj.kind)) continue;
       const dz = obj.dist - r.dist;
       if (dz < -4 || dz > MAX_DRAW_DIST) continue;
       drawList.push({ dist: obj.dist, kind: 'obj', obj });
@@ -2037,16 +2048,19 @@ export class StageRenderer {
     const airScale = 1 + Math.min(0.42, r.airY * 0.08);
     const blink = s.invulnTimer > 0 && Math.floor(this.time * 16) % 2 === 0;
 
-    // Emit live snow powder / golden cloud spray particles when carving on the ground!
-    if (r.airY <= 0.05 && Math.abs(r.steerVx) > 0.35 && Math.random() < 0.65) {
+    // Emit live snow powder / Drift Mini-Turbo sparks when carving on the ground!
+    if (r.airY <= 0.05 && Math.abs(r.steerVx) > 0.35 && Math.random() < 0.72) {
+      const driftReady = (r.driftCharge || 0) >= 0.72;
+      const driftWarm = (r.driftCharge || 0) >= 0.4;
+      const sparkCol = driftReady ? '#ff7b00' : driftWarm ? '#ffe875' : (isXmas ? '#ffffff' : '#ffe875');
       this.particles.push({
         x: heroX + (r.steerVx > 0 ? -26 : 26) + (Math.random() - 0.5) * 14,
         y: groundY + 30,
-        vx: -r.steerVx * 65 + (Math.random() - 0.5) * 40,
-        vy: -30 - Math.random() * 55,
-        color: isXmas ? '#ffffff' : '#ffe875',
-        size: 3 + Math.random() * 4,
-        kind: 'spark',
+        vx: -r.steerVx * 68 + (Math.random() - 0.5) * 44,
+        vy: -32 - Math.random() * 58,
+        color: sparkCol,
+        size: (driftReady ? 5 : 3) + Math.random() * 4,
+        kind: driftReady ? 'star' : 'spark',
         rot: 0,
         vrot: 0,
         life: 0.28 + Math.random() * 0.16,
@@ -2127,22 +2141,49 @@ export class StageRenderer {
       ctx.restore();
     }
 
-    // Air Trick Prompt Floating Pill while airborne!
-    if (r.airY > 0.55 && !r.trickDoneInJump) {
+    // Live Big-Air Telemetry & Multi-Stage Trick Prompt while airborne!
+    if (r.airY > 0.35) {
       ctx.save();
-      const pulse = 1 + Math.sin(this.time * 16) * 0.08;
-      ctx.translate(heroX, heroY - 76);
+      const canMoreTrick = r.airY > 0.42 && (r.tricksInJump || 0) < (r.maxTricksInJump || 1);
+      const isDoubleNext = (r.tricksInJump || 0) >= 1;
+      const label = canMoreTrick
+        ? (isDoubleNext ? '🔥 한 번 더! → 720° 슈퍼 트릭!!' : '🌀 버튼 터치 → 360° 트릭!')
+        : `✈️ BIG AIR ${r.currentJumpDist || 0}m · 높이 ${r.airY.toFixed(1)}m`;
+      const pulse = canMoreTrick ? (1 + Math.sin(this.time * 18) * 0.08) : 1;
+      ctx.translate(heroX, Math.max(150, heroY - 76));
       ctx.scale(pulse, pulse);
-      drawRoundedRect(ctx, -64, -14, 128, 26, 13);
-      ctx.fillStyle = 'rgba(20, 12, 42, 0.92)';
+      ctx.font = '900 11.5px "Pretendard", sans-serif';
+      const w = Math.max(134, ctx.measureText(label).width + 22);
+      drawRoundedRect(ctx, -w / 2, -14, w, 26, 13);
+      ctx.fillStyle = isDoubleNext && canMoreTrick ? 'rgba(92, 16, 20, 0.94)' : 'rgba(20, 12, 42, 0.92)';
       ctx.fill();
-      ctx.strokeStyle = '#ffe875';
+      ctx.strokeStyle = isDoubleNext && canMoreTrick ? '#ff7b00' : canMoreTrick ? '#ffe875' : '#4de1d6';
       ctx.lineWidth = 2;
       ctx.stroke();
-      ctx.fillStyle = '#ffe875';
-      ctx.font = '900 12px "Pretendard", sans-serif';
+      ctx.fillStyle = isDoubleNext && canMoreTrick ? '#ffd8a8' : canMoreTrick ? '#ffe875' : '#8ef9f3';
       ctx.textAlign = 'center';
-      ctx.fillText('🌀 버튼 터치 → 360° 트릭!', 0, 3);
+      ctx.fillText(label, 0, 3);
+      ctx.restore();
+    }
+
+    // Live Rival Distance Gap Pill (Top-Left below HUD so race tension is always visible!)
+    {
+      const gapM = Math.round(r.dist - r.rivalDist);
+      const gapText = gapM >= 0
+        ? `🏆 1위 선두 · ${r.rivalName} +${gapM}m 뒤`
+        : `⚔️ ${r.rivalName} ${Math.abs(gapM)}m 앞! 추격!`;
+      ctx.save();
+      ctx.font = '900 10.5px "Pretendard", sans-serif';
+      const gw = ctx.measureText(gapText).width + 18;
+      drawRoundedRect(ctx, 12, 140, gw, 22, 11);
+      ctx.fillStyle = gapM >= 0 ? 'rgba(18, 42, 44, 0.86)' : 'rgba(72, 14, 38, 0.88)';
+      ctx.fill();
+      ctx.strokeStyle = gapM >= 0 ? '#4de1d6' : '#ff4b6e';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.fillStyle = gapM >= 0 ? '#d2fffb' : '#ffd0e0';
+      ctx.textAlign = 'left';
+      ctx.fillText(gapText, 21, 155);
       ctx.restore();
     }
 
@@ -2367,7 +2408,7 @@ export class StageRenderer {
       ctx.beginPath();
       ctx.arc(lx, horizonY - 74, 8, 0, Math.PI * 2);
       ctx.fill();
-      // Rotating London Eye on right!
+      // Rotating London Eye with glowing lit capsules on right!
       const wx = 302 + ox * 0.75;
       const wy = horizonY - 52;
       ctx.strokeStyle = '#ff6ba9';
@@ -2379,13 +2420,27 @@ export class StageRenderer {
       ctx.lineWidth = 1.4;
       for (let k = 0; k < 8; k++) {
         const a = (k / 8) * Math.PI * 2 + this.time * 0.35;
+        const px = wx + Math.cos(a) * 42;
+        const py = wy + Math.sin(a) * 42;
         ctx.beginPath();
         ctx.moveTo(wx, wy);
-        ctx.lineTo(wx + Math.cos(a) * 42, wy + Math.sin(a) * 42);
+        ctx.lineTo(px, py);
         ctx.stroke();
+        ctx.fillStyle = '#ffe875';
+        ctx.beginPath();
+        ctx.arc(px, py, 2.8, 0, Math.PI * 2);
+        ctx.fill();
       }
       ctx.fillStyle = baseCol;
       ctx.fillRect(wx - 4, wy, 8, 60);
+      // Iconic Tower Bridge twin towers in center-left mist!
+      const bx = 205 + ox * 0.7;
+      ctx.fillStyle = '#381538';
+      ctx.fillRect(bx - 26, horizonY - 50, 12, 56);
+      ctx.fillRect(bx + 14, horizonY - 50, 12, 56);
+      ctx.fillStyle = '#ffd83b';
+      ctx.fillRect(bx - 20, horizonY - 40, 40, 4);
+      ctx.fillRect(bx - 34, horizonY - 14, 68, 4);
     }
     ctx.restore();
   }
@@ -2480,7 +2535,48 @@ export class StageRenderer {
     const sc = p.scale;
 
     ctx.save();
-    if (obj.kind === 'mega_ramp' || obj.kind === 'ramp') {
+    if (obj.kind === 'boost_pad') {
+      const rw = (obj.width * 0.5) * p.roadHalfW;
+      const rh = Math.max(4, sc * 2.5);
+      const pulse = 0.75 + 0.25 * Math.sin(this.time * 16 + obj.id);
+      ctx.fillStyle = `rgba(0, 212, 255, ${0.85 * pulse})`;
+      ctx.beginPath();
+      ctx.moveTo(p.x - rw * 0.75, p.y - rh);
+      ctx.lineTo(p.x + rw * 0.75, p.y - rh);
+      ctx.lineTo(p.x + rw, p.y);
+      ctx.lineTo(p.x - rw, p.y);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#ffe875';
+      ctx.lineWidth = Math.max(1.2, sc * 0.22);
+      ctx.stroke();
+      if (sc > 3.2) {
+        ctx.fillStyle = '#09142e';
+        ctx.font = `900 ${Math.min(14, Math.max(8, Math.round(sc * 1.25)))}px "Pretendard", sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.fillText('⚡▲▲▲⚡', p.x, p.y - rh * 0.25);
+      }
+    } else if (obj.kind === 'checkpoint') {
+      const gw = p.roadHalfW * 1.06;
+      const ph = Math.max(16, sc * 11.2);
+      const pw = Math.max(3, sc * 0.9);
+      const col = obj.sector >= 3 ? '#ff4b6e' : '#ffd83b';
+      ctx.fillStyle = '#180d2e';
+      ctx.fillRect(p.x - gw - pw * 0.5, p.y - ph, pw, ph);
+      ctx.fillRect(p.x + gw - pw * 0.5, p.y - ph, pw, ph);
+      const bh = Math.max(7, ph * 0.24);
+      ctx.fillStyle = col;
+      ctx.fillRect(p.x - gw, p.y - ph, gw * 2, bh);
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth = Math.max(1, sc * 0.18);
+      ctx.strokeRect(p.x - gw, p.y - ph, gw * 2, bh);
+      if (sc > 3.0) {
+        ctx.fillStyle = '#140c28';
+        ctx.font = `900 ${Math.min(14, Math.max(8, Math.round(sc * 1.25)))}px "Pretendard", sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.fillText(obj.sector >= 3 ? '🔥 FINAL SECTOR!!' : '⚡ CHECKPOINT ⚡', p.x, p.y - ph + bh * 0.72);
+      }
+    } else if (obj.kind === 'mega_ramp' || obj.kind === 'ramp') {
       const rw = (obj.width * 0.5) * p.roadHalfW;
       const rh = Math.max(6, sc * (obj.kind === 'mega_ramp' ? 4.4 : 3.2));
       const grad = ctx.createLinearGradient(p.x, p.y - rh, p.x, p.y);
@@ -2572,8 +2668,18 @@ export class StageRenderer {
         ctx.arc(p.x, p.y - sz * 0.45, sz * 0.52, 0, Math.PI * 2);
         ctx.arc(p.x, p.y - sz * 1.1, sz * 0.36, 0, Math.PI * 2);
         ctx.fill();
+        // Cute festive top hat!
+        ctx.fillStyle = '#1e1b4b';
+        ctx.fillRect(p.x - sz * 0.34, p.y - sz * 1.44, sz * 0.68, Math.max(2, sz * 0.1));
+        ctx.fillRect(p.x - sz * 0.22, p.y - sz * 1.72, sz * 0.44, sz * 0.3);
         ctx.fillStyle = '#ff3b6b';
         ctx.fillRect(p.x - sz * 0.36, p.y - sz * 0.82, sz * 0.72, Math.max(2, sz * 0.14));
+        // Coal eyes & carrot nose
+        ctx.fillStyle = '#180d2e';
+        ctx.beginPath();
+        ctx.arc(p.x - sz * 0.12, p.y - sz * 1.18, Math.max(1.2, sz * 0.055), 0, Math.PI * 2);
+        ctx.arc(p.x + sz * 0.12, p.y - sz * 1.18, Math.max(1.2, sz * 0.055), 0, Math.PI * 2);
+        ctx.fill();
         ctx.fillStyle = '#ff7b00';
         ctx.beginPath();
         ctx.moveTo(p.x, p.y - sz * 1.12);

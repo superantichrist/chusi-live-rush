@@ -809,7 +809,7 @@ export class LiveRushEngine {
   isBurstReady() {
     const s = this.state;
     if (s.kind === 'seasonal' && s.sleigh) {
-      if (s.sleigh.airY > 0.45 && !s.sleigh.trickDoneInJump) return true;
+      if (s.sleigh.airY > 0.42 && (s.sleigh.tricksInJump || 0) < (s.sleigh.maxTricksInJump || 1)) return true;
       return s.fever >= 100 && s.sleigh.turboTimer <= 0;
     }
     return s.fever >= 100 && s.feverTimer <= 0 && s.uoTimer <= 0;
@@ -943,6 +943,8 @@ export class LiveRushEngine {
           sleighTrackId: s.sleigh?.trackId || 'seoul',
           sleighJumps: s.sleigh?.jumpCount || 0,
           sleighTricks: s.sleigh?.trickCount || 0,
+          sleighLongestJump: s.sleigh?.longestJump || 0,
+          sleighCloseCalls: s.sleigh?.closeCalls || 0,
           sleighGates: s.sleigh?.gatesHit || 0
         });
       }

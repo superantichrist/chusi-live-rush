@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko" data-app-version="10.0.1">
+<html lang="ko" data-app-version="10.5.0">
 <head>
   <meta charset="utf-8">
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
@@ -17,38 +17,38 @@
   <title>츄시의 반짝 라이브 러시!</title>
   <link rel="icon" href="./assets/app-icon.png" type="image/png">
   <link rel="apple-touch-icon" href="./assets/app-icon.png">
-  <link rel="stylesheet" href="./styles.css?v=1001">
+  <link rel="stylesheet" href="./styles.css?v=1050">
   <link rel="preload" href="./assets/chusi.png" as="image">
   <script type="importmap">
   {
     "imports": {
-      "./data.js": "./data.js?v=1001",
-      "./chapters.js": "./chapters.js?v=1001",
-      "./journey.js": "./journey.js?v=1001",
-      "./engine.js": "./engine.js?v=1001",
-      "./renderer.js": "./renderer.js?v=1001",
-      "./story.js": "./story.js?v=1001",
-      "./live-relay.js": "./live-relay.js?v=1001",
-      "./regime.js": "./regime.js?v=1001",
-      "./house.js": "./house.js?v=1001",
-      "./season.js": "./season.js?v=1001",
-      "./sleigh3d.js": "./sleigh3d.js?v=1001"
+      "./data.js": "./data.js?v=1050",
+      "./chapters.js": "./chapters.js?v=1050",
+      "./journey.js": "./journey.js?v=1050",
+      "./engine.js": "./engine.js?v=1050",
+      "./renderer.js": "./renderer.js?v=1050",
+      "./story.js": "./story.js?v=1050",
+      "./live-relay.js": "./live-relay.js?v=1050",
+      "./regime.js": "./regime.js?v=1050",
+      "./house.js": "./house.js?v=1050",
+      "./season.js": "./season.js?v=1050",
+      "./sleigh3d.js": "./sleigh3d.js?v=1050"
     }
   }
   </script>
-  <script src="./audio.js?v=1001" defer></script>
-  <script type="module" src="./app.js?v=1001"></script>
+  <script src="./audio.js?v=1050" defer></script>
+  <script type="module" src="./app.js?v=1050"></script>
   <script>
     // Emergency Boot Watchdog for iOS Home Screen WebApp stale-cache recovery
     (function () {
       function recoverCache(reason) {
         if (window.__LIVERUSH_BOOTED) return;
         try {
-          var key = 'chusi.boot.recover.1001';
+          var key = 'chusi.boot.recover.1050';
           if (!sessionStorage.getItem(key)) {
             sessionStorage.setItem(key, '1');
             var u = new URL(window.location.href);
-            u.searchParams.set('v', '1001_' + Date.now());
+            u.searchParams.set('v', '1050_' + Date.now());
             window.location.replace(u.toString());
             return;
           }

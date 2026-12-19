@@ -100,12 +100,20 @@ test('3D downhill sleigh racing launches Mega Jumps, performs 360 air tricks, le
     assert.ok(engine.state.sleigh.airY > 0.2, 'Mega Jump must launch sleigh into the air');
     assert.ok(engine.state.sleigh.jumpCount >= 1);
 
-    // Climb slightly higher then execute 360° Air Trick!
+    // Climb slightly higher then execute 360° -> 720° DOUBLE SUPER AIR TRICK!
     engine.step(0.08);
     assert.equal(engine.isBurstReady(), true);
-    const tricked = engine.triggerBurst(false);
-    assert.equal(tricked, true);
+    assert.equal(engine.triggerBurst(false), true);
     assert.equal(engine.state.sleigh.trickCount, 1);
+    assert.equal(engine.isBurstReady(), true);
+    assert.equal(engine.triggerBurst(false), true);
+    assert.equal(engine.state.sleigh.trickCount, 2);
+
+    // Cross Sector 2 Checkpoint -> sector increments!
+    const cp1 = engine.state.sleigh.checkpoints[0];
+    engine.state.sleigh.dist = cp1 - 2;
+    engine.step(0.08);
+    assert.equal(engine.state.sleigh.sector, 2);
 
     // Race across Finish Line -> finishes race & triggers Cheki Bonus!
     engine.state.sleigh.dist = seoulTrack.courseLength - 2;
@@ -134,9 +142,10 @@ test('all 6 famous world city tracks have unique courses, landmarks, Mega Jumps,
     assert.ok(engine.state.sleigh.dist > 10);
   }
 
-  // Swiss Alps & London finale feature 4 Mega Jump zones!
-  assert.equal(getWorldTrack('alps').megaJumps.length, 4);
-  assert.equal(getWorldTrack('london').megaJumps.length, 4);
+  // Full-length courses (4200m..5500m), Swiss Alps & London finale feature 6 Mega Jump zones!
+  assert.ok(getWorldTrack('seoul').courseLength >= 4200);
+  assert.equal(getWorldTrack('alps').megaJumps.length, 6);
+  assert.equal(getWorldTrack('london').megaJumps.length, 6);
 });
 
 test('save migration preserves seasonalTheme, seasonalClears, bestSleighTimes, and worldTrackRecords losslessly', () => {

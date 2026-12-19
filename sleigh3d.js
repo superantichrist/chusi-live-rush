@@ -1,32 +1,32 @@
 // True 3D Pseudo-3D Downhill Sleigh Racing Engine (OutRun / SSX Alpine Chase-Cam!)
 // Powers both Christmas Rudolph Sleigh Downhill & New Year Sunrise Cloud Sleigh Downhill!
 
-export const COURSE_LENGTH = 2400; // default fallback
-export const MEGA_JUMP_DISTS = Object.freeze([580, 1300, 1920]);
+export const COURSE_LENGTH = 4200; // default fallback (~70s thrilling downhill race!)
+export const MEGA_JUMP_DISTS = Object.freeze([640, 1480, 2420, 3420]);
 export const MAX_DRAW_DIST = 165;
 
-// 6 Famous World Cities 3D Downhill Sleigh Tracks!
+// 6 Famous World Cities 3D Downhill Sleigh Tracks (4,200m ~ 5,500m · 3-Sector Grand Prix!)
 export const WORLD_TRACKS = Object.freeze([
   {
     id: 'seoul',
     flag: '🇰🇷',
     city: '서울 · 남산',
     name: '서울 남산 & 한강 슬로프',
-    landmark: '남산서울타워 · 청사초롱',
+    landmark: '남산서울타워 · 롯데타워 · 청사초롱',
     stars: 2,
-    courseLength: 2200,
-    megaJumps: [540, 1180, 1740],
-    curveFreqA: 0.0042,
-    curveFreqB: 0.0092,
-    curveAmp: 0.92,
-    gradeMult: 1.0,
+    courseLength: 4200,
+    megaJumps: [640, 1480, 2420, 3420],
+    curveFreqA: 0.0038,
+    curveFreqB: 0.0086,
+    curveAmp: 0.94,
+    gradeMult: 1.02,
     rivalIdolId: 'reina',
     rivalName: '서울 레이나',
-    rivalPace: 51.5,
-    rewardSp: 120,
+    rivalPace: 52.5,
+    rewardSp: 140,
     scenery: 'seoul',
     accent: '#4de1d6',
-    desc: '남산서울타워 아래로 시원하게 뻗은 첫 월드 투어 코스! 부드러운 S커브와 3대 빅에어 점프!',
+    desc: '남산 정상에서 한강대로까지 4,200m 풀코스! 부드러운 S커브와 4대 빅에어 점프!',
     palette: {
       skyTop: '#0a1636', skyMid: '#1c3266', skyLow: '#4b5b94',
       outerA: '#8cb8e6', outerB: '#a7cdf2',
@@ -42,19 +42,19 @@ export const WORLD_TRACKS = Object.freeze([
     name: '도쿄 시부야 & 후지산 다운힐',
     landmark: '후지산 설봉 · 도쿄타워 · 도리이',
     stars: 3,
-    courseLength: 2400,
-    megaJumps: [560, 1260, 1900],
-    curveFreqA: 0.0052,
-    curveFreqB: 0.0112,
+    courseLength: 4500,
+    megaJumps: [660, 1580, 2620, 3680],
+    curveFreqA: 0.0046,
+    curveFreqB: 0.0102,
     curveAmp: 1.12,
     gradeMult: 1.08,
     rivalIdolId: 'karin',
     rivalName: '시부야 카린',
-    rivalPace: 53.5,
-    rewardSp: 140,
+    rivalPace: 54.5,
+    rewardSp: 165,
     scenery: 'tokyo',
     accent: '#ff6ba9',
-    desc: '후지산과 네온 도쿄타워를 배경으로 붉은 도리이 사이를 카빙하는 테크니컬 슬라롬 코스!',
+    desc: '만년설 후지산과 네온 도쿄타워를 배경으로 붉은 도리이 사이를 카빙하는 4,500m 테크니컬 슬라롬!',
     palette: {
       skyTop: '#16092e', skyMid: '#3a145c', skyLow: '#ff6ba9',
       outerA: '#9992d6', outerB: '#b5aef0',
@@ -68,21 +68,21 @@ export const WORLD_TRACKS = Object.freeze([
     flag: '🇫🇷',
     city: '파리 · 에펠탑',
     name: '파리 에펠탑 & 샹젤리제 런',
-    landmark: '황금 에펠탑 · 샹젤리제 가로등',
+    landmark: '황금 에펠탑 · 개선문 · 샹젤리제',
     stars: 3,
-    courseLength: 2500,
-    megaJumps: [600, 1340, 2020],
-    curveFreqA: 0.0046,
-    curveFreqB: 0.0105,
-    curveAmp: 1.04,
+    courseLength: 4800,
+    megaJumps: [620, 1460, 2360, 3260, 4120],
+    curveFreqA: 0.0043,
+    curveFreqB: 0.0098,
+    curveAmp: 1.05,
     gradeMult: 1.12,
     rivalIdolId: 'ruby',
     rivalName: '샹젤리제 루비',
-    rivalPace: 55.0,
-    rewardSp: 155,
+    rivalPace: 56.0,
+    rewardSp: 185,
     scenery: 'paris',
     accent: '#ffd83b',
-    desc: '반짝이는 황금 에펠탑과 샹젤리제 불빛 거리를 뚫고 날아오르는 로맨틱 고속 코스!',
+    desc: '반짝이는 황금 에펠탑과 샹젤리제 불빛 거리를 뚫고 5대 점프대를 날아오르는 로맨틱 고속 코스!',
     palette: {
       skyTop: '#141133', skyMid: '#35225e', skyLow: '#d49a52',
       outerA: '#8e88bd', outerB: '#a9a2d6',
@@ -96,21 +96,21 @@ export const WORLD_TRACKS = Object.freeze([
     flag: '🇺🇸',
     city: '뉴욕 · 타임스퀘어',
     name: '뉴욕 타임스퀘어 & 브루클린',
-    landmark: '엠파이어 스테이트 · 네온 전광판',
+    landmark: '엠파이어 스테이트 · 자유의 여신상 · 네온',
     stars: 4,
-    courseLength: 2600,
-    megaJumps: [620, 1380, 2100],
-    curveFreqA: 0.0058,
-    curveFreqB: 0.0124,
+    courseLength: 5000,
+    megaJumps: [660, 1520, 2460, 3420, 4320],
+    curveFreqA: 0.0052,
+    curveFreqB: 0.0114,
     curveAmp: 1.2,
     gradeMult: 1.18,
     rivalIdolId: 'scarlet',
     rivalName: '브로드웨이 스칼렛',
-    rivalPace: 56.8,
-    rewardSp: 175,
+    rivalPace: 57.5,
+    rewardSp: 210,
     scenery: 'newyork',
     accent: '#00d4ff',
-    desc: '화려한 타임스퀘어 네온 빌딩 숲을 뚫고 초고속 직선과 급강하 점프를 즐기는 도심 레이스!',
+    desc: '타임스퀘어 네온 빌딩 숲을 뚫고 초고속 부스트 패드와 5대 급강하 점프를 돌파하는 도심 풀코스!',
     palette: {
       skyTop: '#071126', skyMid: '#122b57', skyLow: '#2b5876',
       outerA: '#5f87b8', outerB: '#7aa1cf',
@@ -124,21 +124,21 @@ export const WORLD_TRACKS = Object.freeze([
     flag: '🇨🇭',
     city: '스위스 · 알프스',
     name: '스위스 알프스 마터호른 익스트림',
-    landmark: '마터호른 설봉 · 오로라 · 4대 점프!',
+    landmark: '마터호른 설봉 · 오로라 · 6대 점프!',
     stars: 4,
-    courseLength: 2700,
-    megaJumps: [520, 1140, 1740, 2240],
-    curveFreqA: 0.0055,
-    curveFreqB: 0.0118,
-    curveAmp: 1.25,
-    gradeMult: 1.42,
+    courseLength: 5200,
+    megaJumps: [560, 1320, 2120, 2940, 3780, 4560],
+    curveFreqA: 0.005,
+    curveFreqB: 0.011,
+    curveAmp: 1.26,
+    gradeMult: 1.44,
     rivalIdolId: 'noa',
     rivalName: '알프스 노아',
-    rivalPace: 58.2,
-    rewardSp: 195,
+    rivalPace: 59.0,
+    rewardSp: 235,
     scenery: 'alps',
     accent: '#38ef7d',
-    desc: '가장 가파른 급경사와 무려 4곳의 초대형 스키점프 구간! 하늘을 나는 익스트림 알프스 설원!',
+    desc: '가장 가파른 빙하 급경사와 무려 6곳의 초대형 스키점프 구간! 하늘을 나는 익스트림 알프스!',
     palette: {
       skyTop: '#041a2b', skyMid: '#0d475e', skyLow: '#38ef7d',
       outerA: '#7cc6e8', outerB: '#a1ddf7',
@@ -152,21 +152,21 @@ export const WORLD_TRACKS = Object.freeze([
     flag: '🇬🇧',
     city: '런던 · 빅벤',
     name: '런던 빅벤 & 런던아이 그랑프리',
-    landmark: '빅벤 시계탑 · 런던아이 · 레드 부스',
+    landmark: '빅벤 · 회전 런던아이 · 타워브릿지',
     stars: 5,
-    courseLength: 2800,
-    megaJumps: [560, 1220, 1880, 2380],
-    curveFreqA: 0.0062,
-    curveFreqB: 0.0132,
+    courseLength: 5500,
+    megaJumps: [600, 1420, 2280, 3160, 4040, 4860],
+    curveFreqA: 0.0056,
+    curveFreqB: 0.0124,
     curveAmp: 1.32,
     gradeMult: 1.28,
     rivalIdolId: 'serena',
     rivalName: '그랑프리 세레나',
-    rivalPace: 60.0,
-    rewardSp: 230,
+    rivalPace: 60.8,
+    rewardSp: 280,
     scenery: 'london',
     accent: '#ff4769',
-    desc: '빅벤과 회전하는 런던아이 아래 펼쳐지는 월드 투어 파이널! 4대 점프 구간과 여제 세레나의 최종 승부!',
+    desc: '빅벤·타워브릿지·런던아이 아래 5,500m 월드 투어 파이널! 6대 빅에어 점프와 세레나의 최종 결전!',
     palette: {
       skyTop: '#190a26', skyMid: '#45153b', skyLow: '#b53f5e',
       outerA: '#7a759e', outerB: '#9590ba',
@@ -281,18 +281,38 @@ export function createSleighRaceState(seasonId = 'christmas', rand = Math.random
     }
   }
 
-  // 2. Populate winding downhill course (90m .. courseLen - 75m) with gates, ramps, gifts, obstacles & cheering fans!
+  // 1b. Place 2 Dramatic Sector Checkpoint Arches (33% -> SECTOR 2, 67% -> FINAL SECTOR!)
+  const checkpoints = [
+    { dist: Math.round(courseLen * 0.34), sector: 2, label: `SECTOR 2 · ${track.flag} 시가지 고속 구간!` },
+    { dist: Math.round(courseLen * 0.68), sector: 3, label: `FINAL SECTOR · ${track.flag} 피날레 질주!!` }
+  ];
+  for (const cp of checkpoints) {
+    objects.push({
+      id: nextObjId++,
+      kind: 'checkpoint',
+      trackX: 0,
+      dist: cp.dist,
+      altY: 0,
+      width: 2.2,
+      sector: cp.sector,
+      label: cp.label,
+      hit: false
+    });
+  }
+
+  // 2. Populate winding downhill course (90m .. courseLen - 85m) with gates, boost pads, ramps, gifts, obstacles & cheering fans!
   const obstacleTypes = isXmas ? ['snowman', 'pine', 'ice_rock'] : ['drum_gate', 'cloud_rock', 'lantern_pillar'];
-  const spacing = track.stars >= 4 ? 31 : 34;
-  for (let d = 90; d < courseLen - 75; d += spacing) {
-    // Keep Mega Jump launch & landing zones clean of ground hazards!
+  const spacing = track.stars >= 4 ? 32 : 35;
+  for (let d = 90; d < courseLen - 85; d += spacing) {
+    // Keep Mega Jump launch/landing & Checkpoint arches clean of ground hazards!
     const nearMega = megaJumps.some(jd => d >= jd - 38 && d <= jd + 95);
-    if (nearMega) continue;
+    const nearCp = checkpoints.some(cp => Math.abs(d - cp.dist) < 34);
+    if (nearMega || nearCp) continue;
 
     const r = rand();
     const lane = [-0.62, 0, 0.62][Math.floor(rand() * 3)];
 
-    if (d % 136 === 90 || r < 0.24) {
+    if (d % 140 === 90 || r < 0.21) {
       // Slalom Speed Gate!
       const gx = (rand() - 0.5) * 0.95;
       objects.push({
@@ -304,7 +324,6 @@ export function createSleighRaceState(seasonId = 'christmas', rand = Math.random
         width: 0.56,
         hit: false
       });
-      // Bonus gift right behind the gate
       objects.push({
         id: nextObjId++,
         kind: 'gift',
@@ -314,7 +333,27 @@ export function createSleighRaceState(seasonId = 'christmas', rand = Math.random
         width: 0.26,
         hit: false
       });
-    } else if (r < 0.44) {
+    } else if (r < 0.34) {
+      // Glowing 3D Ice/Gold Boost Pad on the slope!
+      objects.push({
+        id: nextObjId++,
+        kind: 'boost_pad',
+        trackX: lane,
+        dist: d,
+        altY: 0,
+        width: 0.44,
+        hit: false
+      });
+      objects.push({
+        id: nextObjId++,
+        kind: 'gift',
+        trackX: lane,
+        dist: d + 14,
+        altY: 0.25,
+        width: 0.26,
+        hit: false
+      });
+    } else if (r < 0.52) {
       // Single-lane Snow/Cloud Jump Ramp + obstacle behind it to vault over!
       objects.push({
         id: nextObjId++,
@@ -334,6 +373,7 @@ export function createSleighRaceState(seasonId = 'christmas', rand = Math.random
         altY: 0,
         width: 0.34,
         hit: false,
+        grazed: false,
         smashed: false
       });
       objects.push({
@@ -345,7 +385,7 @@ export function createSleighRaceState(seasonId = 'christmas', rand = Math.random
         width: 0.32,
         hit: false
       });
-    } else if (r < 0.72) {
+    } else if (r < 0.78) {
       // Obstacle slalom + adjacent gift racing line
       objects.push({
         id: nextObjId++,
@@ -356,6 +396,7 @@ export function createSleighRaceState(seasonId = 'christmas', rand = Math.random
         altY: 0,
         width: 0.34,
         hit: false,
+        grazed: false,
         smashed: false
       });
       const safeLane = lane === 0 ? (rand() < 0.5 ? -0.62 : 0.62) : 0;
@@ -384,13 +425,13 @@ export function createSleighRaceState(seasonId = 'christmas', rand = Math.random
       }
     }
 
-    // Roadside cheering otaku every ~110m
-    if (d % 102 === 22) {
+    // Roadside cheering otaku every ~105m
+    if (d % 105 === 20) {
       const side = rand() < 0.5 ? -1.08 : 1.08;
       objects.push({
         id: nextObjId++,
         kind: 'fan_cheer',
-        isNeka: d > 850 && d < 1050,
+        isNeka: false,
         trackX: side,
         dist: d + 10,
         altY: 0,
@@ -400,13 +441,14 @@ export function createSleighRaceState(seasonId = 'christmas', rand = Math.random
     }
   }
 
-  // Guarantee VIP Neka cheering spots along this city's course!
-  for (const nd of [Math.round(courseLen * 0.42), Math.round(courseLen * 0.72)]) {
+  // Guarantee 3 VIP Neka cheering spots along this full-length World City course!
+  for (const frac of [0.26, 0.54, 0.82]) {
+    const nd = Math.round(courseLen * frac);
     objects.push({
       id: nextObjId++,
       kind: 'fan_cheer',
       isNeka: true,
-      trackX: nd < courseLen * 0.5 ? -0.92 : 0.92,
+      trackX: frac === 0.54 ? 0.92 : -0.92,
       dist: nd,
       altY: 0,
       width: 0.45,
@@ -434,6 +476,8 @@ export function createSleighRaceState(seasonId = 'christmas', rand = Math.random
     track,
     courseLength: courseLen,
     megaJumps,
+    checkpoints: checkpoints.map(c => c.dist),
+    sector: 1,
     dist: 0,
     speed: 36, // m/s (~72 km/h display = speed * 2.2)
     baseTopSpeed: 54 + (track.stars - 2) * 1.4,
@@ -441,14 +485,22 @@ export function createSleighRaceState(seasonId = 'christmas', rand = Math.random
     targetTrackX: 0,
     steerVx: 0,
     tuckAmount: 0, // -1 (brake) .. +1 (aero tuck speed boost)
+    driftCharge: 0, // 0..1 continuous carving drift charge -> Mini-Turbo on release!
     airY: 0, // altitude in meters above snow
     airVz: 0,
     airTime: 0,
-    trickSpin: 0, // 0..1 animation progress for 360 air spin!
+    airStartDist: 0,
+    currentJumpDist: 0,
+    longestJump: 0,
+    trickSpin: 0, // 0..1 animation progress for 360/720 air spin!
+    tricksInJump: 0,
+    maxTricksInJump: 1,
     trickDoneInJump: false,
     trickCount: 0,
     jumpCount: 0,
     gatesHit: 0,
+    boostPadsHit: 0,
+    closeCalls: 0,
     giftsCollected: 0,
     smashes: 0,
     turboTimer: 0,
@@ -531,9 +583,21 @@ export function stepSleighRace(engine, dt) {
   s.playerX = 210 + r.trackX * 165;
   s.playerVx = ((r.trackX - prevTrackX) / Math.max(0.001, dt)) * 165;
 
-  // Carving hard on snow charges Turbo Gauge!
-  if (r.airY <= 0.05 && Math.abs(r.steerVx) > 0.55 && r.turboTimer <= 0) {
-    s.fever = clamp(s.fever + Math.abs(r.steerVx) * 6.5 * dt, 0, 100);
+  // Carving hard on snow charges Turbo Gauge + Drift Mini-Turbo!
+  if (r.airY <= 0.05 && Math.abs(r.steerVx) > 0.55) {
+    if (r.turboTimer <= 0) s.fever = clamp(s.fever + Math.abs(r.steerVx) * 6.5 * dt, 0, 100);
+    r.driftCharge = Math.min(1, r.driftCharge + dt * 0.95);
+  } else {
+    if (r.airY <= 0.05 && r.driftCharge >= 0.72) {
+      // Release Drift Mini-Turbo!
+      r.boostTimer = Math.max(r.boostTimer, 1.1);
+      r.speed = Math.min(84, r.speed + 10);
+      const dPts = Math.round(350 * (s.regimeBonus?.scoreMult || 1));
+      s.score += dPts;
+      engine.addPopup(s.playerX, 535, `🔥 DRIFT BOOST! +${dPts}`, '#ff9e2c', 15);
+      engine.emit({ type: 'sleigh_gate', sky: false, x: s.playerX, y: 565 });
+    }
+    r.driftCharge = Math.max(0, r.driftCharge - dt * 2.6);
   }
 
   // 2. Downhill Speed Physics (Gravity + Tuck + Boosts + Slipstream + Off-track snowbank drag)
@@ -563,27 +627,33 @@ export function stepSleighRace(engine, dt) {
   s.score += Math.round(r.speed * 1.4 * dt * (s.regimeBonus?.scoreMult || 1));
   s.heatTier = r.turboTimer > 0 ? 3 : r.speed >= 68 ? 2 : r.speed >= 52 ? 1 : 0;
 
-  // 3. 3D Jump & Gravity Physics (Big Air & 360 Air Trick!)
+  // 3. 3D Jump & Gravity Physics (Big Air Distance Meter & 360/720 Air Tricks!)
   if (r.airY > 0 || r.airVz > 0) {
     r.airTime += dt;
     r.airY += r.airVz * dt;
     r.airVz -= 15.2 * dt; // crisp arcade ski-jump gravity!
+    r.currentJumpDist = Math.max(0, Math.round(r.dist - r.airStartDist));
     if (r.trickSpin > 0 && r.trickSpin < 1) {
-      r.trickSpin = Math.min(1, r.trickSpin + dt * 1.85);
+      r.trickSpin = Math.min(1, r.trickSpin + dt * 2.1);
     }
     if (r.airY <= 0) {
       r.airY = 0;
       r.airVz = 0;
+      const landedDist = r.currentJumpDist;
       const bigLanding = r.airTime >= 0.85;
+      if (landedDist > r.longestJump) r.longestJump = landedDist;
       r.airTime = 0;
+      r.currentJumpDist = 0;
       r.trickSpin = 0;
+      r.tricksInJump = 0;
+      r.maxTricksInJump = 1;
       r.trickDoneInJump = false;
       if (bigLanding) {
-        r.boostTimer = Math.max(r.boostTimer, 1.35);
-        r.speed = Math.min(84, r.speed + 12);
+        r.boostTimer = Math.max(r.boostTimer, 1.45);
+        r.speed = Math.min(86, r.speed + 13);
         s.shakeTimer = 0.22;
         s.shakePower = 4.5;
-        engine.addPopup(s.playerX, 535, '❄️ 완벽 착지 부스트!! +15 km/h', '#4de1d6', 16);
+        engine.addPopup(s.playerX, 530, `❄️ BIG AIR ${landedDist}m! 완벽 착지 +15 km/h`, '#4de1d6', 16);
         engine.emit({ type: 'sleigh_land', big: true });
       }
     }
@@ -636,25 +706,58 @@ export function stepSleighRace(engine, dt) {
 
     if (obj.kind === 'mega_ramp') {
       obj.hit = true;
-      r.airVz = 15.6;
+      r.airVz = 16.0;
       r.airY = Math.max(r.airY, 0.38);
       r.airTime = 0;
+      r.airStartDist = r.dist;
+      r.currentJumpDist = 0;
+      r.tricksInJump = 0;
+      r.maxTricksInJump = 2; // Mega Jumps allow 360° -> 720° DOUBLE SUPER TRICK!!
       r.trickDoneInJump = false;
       r.jumpCount++;
-      r.speed = Math.min(85, r.speed + 14);
+      r.speed = Math.min(86, r.speed + 15);
       s.combo++;
       s.maxCombo = Math.max(s.maxCombo, s.combo);
       const pts = Math.round(1000 * (s.regimeBonus?.scoreMult || 1));
       s.score += pts;
       s.fever = clamp(s.fever + 20, 0, 100);
-      engine.showBanner(`🚀 ${obj.label}`, '공중에서 스카이 링을 통과 & [트릭!] 터치로 360° 회전!', '#4de1d6', 2.0);
+      engine.showBanner(`🚀 ${obj.label}`, '공중 스카이 링 돌파 & 연타로 720° 더블 트릭 도전!', '#4de1d6', 2.0);
       engine.addPopup(210, 420, `🚀 MEGA BIG AIR!! +${pts}`, '#4de1d6', 19);
       engine.emit({ type: 'sleigh_jump', mega: true, x: s.playerX, y: 560 });
+    } else if (obj.kind === 'checkpoint') {
+      obj.hit = true;
+      r.sector = obj.sector || (r.sector + 1);
+      r.boostTimer = Math.max(r.boostTimer, 1.6);
+      r.speed = Math.min(84, r.speed + 12);
+      const pts = Math.round(1500 * (s.regimeBonus?.scoreMult || 1));
+      s.score += pts;
+      s.fever = clamp(s.fever + 18, 0, 100);
+      r.rivalTaunt = r.sector >= 3 ? '여기서부터가 진짜 피날레 승부야!!' : '체크포인트 통과! 놓치지 마!';
+      r.rivalTauntTimer = 2.6;
+      engine.showBanner(`🏁 ${obj.label}`, `구간 기록 ${r.raceTime.toFixed(1)}초 · ${r.rank === 1 ? '현재 1위 선두 질주 중!' : '라이벌 바짝 추격 중!'}`, r.sector >= 3 ? '#ff4b6e' : '#ffd83b', 2.2);
+      engine.addPopup(210, 440, `⏱️ CHECKPOINT +${pts}!`, '#ffd83b', 18);
+      engine.emit({ type: 'sleigh_gate', sky: true, x: 210, y: 480 });
+    } else if (obj.kind === 'boost_pad' && dx <= obj.width * 0.72 && r.airY < 0.5) {
+      obj.hit = true;
+      r.boostPadsHit++;
+      r.boostTimer = Math.max(r.boostTimer, 1.75);
+      r.speed = Math.min(86, r.speed + 14);
+      s.combo++;
+      s.maxCombo = Math.max(s.maxCombo, s.combo);
+      const pts = Math.round(550 * (s.regimeBonus?.scoreMult || 1));
+      s.score += pts;
+      s.fever = clamp(s.fever + 15, 0, 100);
+      engine.addPopup(s.playerX, 510, `⚡ BOOST PAD! +${pts}`, '#00d4ff', 17);
+      engine.emit({ type: 'sleigh_gate', sky: false, x: s.playerX, y: 560 });
     } else if (obj.kind === 'ramp' && dx <= obj.width * 0.72 && r.airY < 0.7) {
       obj.hit = true;
       r.airVz = 10.6;
       r.airY = Math.max(r.airY, 0.28);
       r.airTime = 0;
+      r.airStartDist = r.dist;
+      r.currentJumpDist = 0;
+      r.tricksInJump = 0;
+      r.maxTricksInJump = 1;
       r.trickDoneInJump = false;
       r.jumpCount++;
       r.speed = Math.min(82, r.speed + 8);
@@ -720,6 +823,19 @@ export function stepSleighRace(engine, dt) {
         engine.addPopup(s.playerX, 505, `💛 연도 오타 입덕! +${fanGain}명`, '#ff6ba9', 15);
         engine.emit({ type: 'otaku_satisfied', otakuType: 'oshi', perfect: false, x: s.playerX, y: 540 });
       }
+    } else if (obj.kind === 'obstacle' && dx > 0.27 && dx <= 0.5 && !obj.grazed && r.airY < 0.72) {
+      // Thrilling Near-Miss Close-Call Carve!
+      obj.grazed = true;
+      r.closeCalls++;
+      s.grazeCount++;
+      s.grazeFlash = 0.28;
+      s.combo++;
+      s.maxCombo = Math.max(s.maxCombo, s.combo);
+      const pts = Math.round(420 * (s.regimeBonus?.scoreMult || 1));
+      s.score += pts;
+      s.fever = clamp(s.fever + 12, 0, 100);
+      engine.addPopup(s.playerX, 495, `⚡ CLOSE CALL!! +${pts}`, '#38bdf8', 16);
+      engine.emit({ type: 'graze', x: s.playerX, y: 565 });
     } else if (obj.kind === 'obstacle' && dx <= 0.27) {
       if (r.airY >= 0.72) {
         // Cleanly jumped over!
@@ -792,20 +908,25 @@ export function triggerSleighAction(engine) {
   const r = s.sleigh;
   if (!r || s.mode !== 'play') return false;
 
-  // 1. While airborne -> 360° Air Trick!!
-  if (r.airY > 0.45 && !r.trickDoneInJump) {
-    r.trickDoneInJump = true;
+  // 1. While airborne -> 360° Spin -> 720° DOUBLE SUPER TRICK on Mega Jumps!!
+  const canTrick = r.airY > 0.42 && r.tricksInJump < (r.maxTricksInJump || 1);
+  if (canTrick) {
+    r.tricksInJump++;
+    r.trickDoneInJump = r.tricksInJump >= (r.maxTricksInJump || 1);
     r.trickSpin = 0.01;
     r.trickCount++;
-    r.airVz = Math.max(r.airVz, 3.2); // Stylish little hang-time pop!
-    s.combo += 2;
+    const isDouble = r.tricksInJump >= 2;
+    r.airVz = Math.max(r.airVz, isDouble ? 4.2 : 3.4); // Stylish hang-time pop!
+    s.combo += isDouble ? 3 : 2;
     s.maxCombo = Math.max(s.maxCombo, s.combo);
-    const pts = Math.round(1500 * (s.regimeBonus?.scoreMult || 1));
+    const pts = Math.round((isDouble ? 2400 : 1500) * (s.regimeBonus?.scoreMult || 1));
     s.score += pts;
-    s.fever = clamp(s.fever + 26, 0, 100);
-    const trickName = r.seasonId === 'christmas' ? '✨ 360° 루돌프 에어 트릭!!' : '✨ 360° 황금 구름 에어 트릭!!';
-    engine.addPopup(s.playerX, 415, `${trickName} +${pts}`, '#ffe875', 18);
-    engine.emit({ type: 'sleigh_trick', x: s.playerX, y: 450 });
+    s.fever = clamp(s.fever + (isDouble ? 34 : 26), 0, 100);
+    const trickName = isDouble
+      ? '🔥 720° 더블 슈퍼 트릭!!'
+      : (r.seasonId === 'christmas' ? '✨ 360° 루돌프 에어 트릭!!' : '✨ 360° 황금 구름 에어 트릭!!');
+    engine.addPopup(s.playerX, isDouble ? 395 : 415, `${trickName} +${pts}`, isDouble ? '#ff7b00' : '#ffe875', isDouble ? 19 : 18);
+    engine.emit({ type: 'sleigh_trick', double: isDouble, x: s.playerX, y: 450 });
     return true;
   }
 
