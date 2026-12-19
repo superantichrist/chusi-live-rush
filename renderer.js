@@ -1829,13 +1829,16 @@ export class StageRenderer {
     ctx.restore();
   }
 
-  // ==================== TRUE 3D DOWNHILL SLEIGH RACING RENDERER (v9.5) ====================
+  // ==================== TRUE 3D DOWNHILL SLEIGH RACING RENDERER (v10.0 WORLD TOUR) ====================
   renderSleigh3D(ctx, engine, dt) {
     const s = engine.state;
     const r = s.sleigh;
+    const tr = r.track || null;
+    const pal = tr?.palette || null;
     const isXmas = r.seasonId !== 'newyear';
     const isTurbo = r.turboTimer > 0;
-    const grade = getSlopeDropRate(r.dist);
+    const grade = getSlopeDropRate(r.dist, tr);
+    const jumps = r.megaJumps || MEGA_JUMP_DISTS;
 
     // 3D Chase Camera pitching dynamically with downhill steepness & Big-Air jump height!
     const horizonY = Math.round(234 + Math.max(-22, Math.min(24, grade * 24)) - Math.min(46, r.airY * 7.5));
@@ -1846,36 +1849,29 @@ export class StageRenderer {
       horizonY
     };
 
-    // 1. Sky & Horizon Panorama (Alpine Aurora Night vs Radiant Korean Dawn Sunrise!)
+    // 1. Sky & Iconic World City Skyline Panorama!
     const skyGrad = ctx.createLinearGradient(0, 0, 0, horizonY + 34);
-    if (isXmas) {
-      skyGrad.addColorStop(0, isTurbo ? '#1f0b3a' : '#09142e');
-      skyGrad.addColorStop(0.52, isTurbo ? '#3d1552' : '#182b5c');
-      skyGrad.addColorStop(1, '#3b5284');
-    } else {
-      skyGrad.addColorStop(0, '#1e0a36');
+    if (isXmas && pal) {
+      skyGrad.addColorStop(0, isTurbo ? '#1f0b3a' : pal.skyTop);
+      skyGrad.addColorStop(0.55, isTurbo ? '#3d1552' : pal.skyMid);
+      skyGrad.addColorStop(1, pal.skyLow);
+    } else if (!isXmas) {
+      skyGrad.addColorStop(0, pal ? pal.skyTop : '#1e0a36');
       skyGrad.addColorStop(0.45, '#7a1f4b');
       skyGrad.addColorStop(0.82, '#ff7b3b');
       skyGrad.addColorStop(1, '#ffe285');
+    } else {
+      skyGrad.addColorStop(0, '#09142e');
+      skyGrad.addColorStop(0.52, '#182b5c');
+      skyGrad.addColorStop(1, '#3b5284');
     }
     ctx.fillStyle = skyGrad;
     ctx.fillRect(0, 0, STAGE_W, horizonY + 36);
 
-    // Softly blend our seasonal concert horizon artwork behind the mountains
-    const bgImg = this.bgSprites[isXmas ? 'christmas' : 'newyear'];
-    if (bgImg && bgImg.complete && bgImg.naturalWidth > 0) {
-      ctx.save();
-      ctx.globalAlpha = isXmas ? 0.42 : 0.48;
-      const pan = -getSlopeCurve(r.dist) * 28;
-      ctx.drawImage(bgImg, pan - 30, -24, STAGE_W + 60, horizonY + 140);
-      ctx.restore();
-    }
-
-    // Parallax Alpine Snow Peaks / Sunrise Cloud Horizon
-    ctx.save();
-    const curveShift = -getSlopeCurve(r.dist) * 34;
+    // Subtle festive stars / aurora glow in sky
+    const curveShift = -getSlopeCurve(r.dist, tr) * 34;
     if (!isXmas) {
-      // Glowing Giant Rising Sun right above horizon!
+      ctx.save();
       ctx.globalCompositeOperation = 'lighter';
       const sunX = STAGE_W * 0.5 + curveShift * 0.4;
       const sunY = horizonY - 12;
@@ -1887,24 +1883,14 @@ export class StageRenderer {
       ctx.beginPath();
       ctx.arc(sunX, sunY, 130, 0, Math.PI * 2);
       ctx.fill();
-      ctx.globalCompositeOperation = 'source-over';
+      ctx.restore();
     }
-    ctx.fillStyle = isXmas ? 'rgba(26, 46, 86, 0.85)' : 'rgba(116, 36, 74, 0.62)';
-    ctx.beginPath();
-    ctx.moveTo(-40, horizonY + 16);
-    for (let i = 0; i <= 7; i++) {
-      const mx = -40 + i * 76 + ((curveShift * 0.6) % 76);
-      const mh = 26 + ((i * 37) % 44);
-      ctx.lineTo(mx, horizonY - mh);
-      ctx.lineTo(mx + 38, horizonY + 6);
-    }
-    ctx.lineTo(STAGE_W + 40, horizonY + 24);
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
+
+    // Iconic World City Landmark Skyline right on the 3D Horizon!
+    this.drawCitySkyline3D(ctx, tr?.id || 'seoul', horizonY, curveShift, isXmas);
 
     // Base fill below horizon so steep downhill crests never leave gaps
-    ctx.fillStyle = isXmas ? '#bfd9f2' : '#f7cfa4';
+    ctx.fillStyle = isXmas ? (pal?.outerB || '#bfd9f2') : '#f7cfa4';
     ctx.fillRect(0, horizonY, STAGE_W, STAGE_H - horizonY);
 
     // 2. True Pseudo-3D Projected Downhill Ski/Cloud Slope (50 back-to-front quantized segments!)
@@ -1915,17 +1901,17 @@ export class StageRenderer {
     for (let i = numSegs; i >= 1; i--) {
       const dFar = (baseSeg + i) * segStep;
       const dNear = Math.max(camera.dist + 1.2, (baseSeg + i - 1) * segStep);
-      const pFar = project3DPoint(0, dFar, 0, camera, STAGE_W, STAGE_H);
-      const pNear = project3DPoint(0, dNear, 0, camera, STAGE_W, STAGE_H);
+      const pFar = project3DPoint(0, dFar, 0, camera, STAGE_W, STAGE_H, tr);
+      const pNear = project3DPoint(0, dNear, 0, camera, STAGE_W, STAGE_H, tr);
       if (!pFar || !pNear) continue;
       if (pNear.y <= pFar.y) continue; // Culled behind hill crest!
 
       const stripe = (baseSeg + i) % 2 === 0;
-      const nearMega = MEGA_JUMP_DISTS.some(jd => dNear >= jd - 42 && dNear <= jd + 4);
+      const nearMega = jumps.some(jd => dNear >= jd - 42 && dNear <= jd + 4);
 
       // Outer snowfield / cloud bank full width
       ctx.fillStyle = isXmas
-        ? (stripe ? '#8cb8e6' : '#a7cdf2')
+        ? (stripe ? (pal?.outerA || '#8cb8e6') : (pal?.outerB || '#a7cdf2'))
         : (stripe ? '#e69b7a' : '#f4b88e');
       ctx.fillRect(0, pFar.y, STAGE_W, pNear.y - pFar.y + 1.2);
 
@@ -1944,19 +1930,18 @@ export class StageRenderer {
       if (nearMega) {
         ctx.fillStyle = stripe ? '#9bf6ff' : '#ffd83b';
       } else if (isXmas) {
-        ctx.fillStyle = stripe ? '#f2f8ff' : '#dceeff';
+        ctx.fillStyle = stripe ? (pal?.roadA || '#f2f8ff') : (pal?.roadB || '#dceeff');
       } else {
         ctx.fillStyle = stripe ? '#fff5dc' : '#ffe3b3';
       }
       ctx.fill();
 
-      // Festive 3D Slalom Edge Curbs (Red/White Candy Stripe vs Crimson/Gold Hanok Curb!)
+      // City-Themed 3D Slalom Edge Curbs!
       const curbFar = Math.max(1.5, pFar.roadHalfW * 0.085);
       const curbNear = Math.max(2, pNear.roadHalfW * 0.085);
       ctx.fillStyle = isXmas
-        ? (stripe ? '#ff3b6b' : '#ffffff')
+        ? (stripe ? (pal?.curbA || '#ff3b6b') : (pal?.curbB || '#ffffff'))
         : (stripe ? '#e63956' : '#ffd83b');
-      // Left curb
       ctx.beginPath();
       ctx.moveTo(fL - curbFar, pFar.y);
       ctx.lineTo(fL + curbFar * 0.3, pFar.y);
@@ -1964,7 +1949,6 @@ export class StageRenderer {
       ctx.lineTo(nL - curbNear, pNear.y + 1);
       ctx.closePath();
       ctx.fill();
-      // Right curb
       ctx.beginPath();
       ctx.moveTo(fR - curbFar * 0.3, pFar.y);
       ctx.lineTo(fR + curbFar, pFar.y);
@@ -1973,11 +1957,11 @@ export class StageRenderer {
       ctx.closePath();
       ctx.fill();
 
-      // Downhill center lane dash for intense forward speed sensation!
+      // Downhill center lane dash
       if (stripe) {
         const dashFar = Math.max(1, pFar.roadHalfW * 0.032);
         const dashNear = Math.max(1.5, pNear.roadHalfW * 0.032);
-        ctx.fillStyle = isXmas ? 'rgba(56, 189, 248, 0.38)' : 'rgba(255, 123, 59, 0.36)';
+        ctx.fillStyle = isXmas ? (pal?.dash || 'rgba(56, 189, 248, 0.38)') : 'rgba(255, 123, 59, 0.36)';
         ctx.beginPath();
         ctx.moveTo(pFar.x - dashFar, pFar.y);
         ctx.lineTo(pFar.x + dashFar, pFar.y);
@@ -1996,7 +1980,7 @@ export class StageRenderer {
         ctx.beginPath();
         let started = false;
         for (const t of r.tracks) {
-          const p = project3DPoint(t.trackX + side, t.dist, 0, camera, STAGE_W, STAGE_H);
+          const p = project3DPoint(t.trackX + side, t.dist, 0, camera, STAGE_W, STAGE_H, tr);
           if (!p || p.y < horizonY) continue;
           if (!started) { ctx.moveTo(p.x, p.y); started = true; }
           else ctx.lineTo(p.x, p.y);
@@ -2008,18 +1992,16 @@ export class StageRenderer {
       ctx.restore();
     }
 
-    // 4. Depth-Sorted 3D World Objects + Roadside Trees/Lanterns + Rival Sleigh Racer!
+    // 4. Depth-Sorted 3D World Objects + City Roadside Landmarks + Rival Sleigh Racer!
     const drawList = [];
 
-    // Roadside pine trees / Korean cheongsachorong lanterns every 14m!
     const firstProp = Math.floor(r.dist / 14) * 14 + 14;
     for (let d = firstProp; d < r.dist + MAX_DRAW_DIST; d += 14) {
-      if (d > COURSE_LENGTH + 40) break;
+      if (d > r.courseLength + 40) break;
       drawList.push({ dist: d, kind: 'scenery', side: -1.32, seed: d });
       drawList.push({ dist: d, kind: 'scenery', side: 1.32, seed: d + 7 });
     }
 
-    // Interactive Track Objects
     for (const obj of r.objects) {
       if (obj.hit && obj.kind !== 'mega_ramp' && obj.kind !== 'ramp' && obj.kind !== 'finish') continue;
       const dz = obj.dist - r.dist;
@@ -2027,29 +2009,27 @@ export class StageRenderer {
       drawList.push({ dist: obj.dist, kind: 'obj', obj });
     }
 
-    // Head-to-Head 3D Rival Sleigh Racer!
     const rivalDz = r.rivalDist - r.dist;
     if (rivalDz > -3 && rivalDz < MAX_DRAW_DIST) {
       drawList.push({ dist: r.rivalDist, kind: 'rival' });
     }
 
-    // Sort strictly back-to-front (largest dist first!)
     drawList.sort((a, b) => b.dist - a.dist);
 
     for (const item of drawList) {
       if (item.kind === 'scenery') {
-        const p = project3DPoint(item.side, item.dist, 0, camera, STAGE_W, STAGE_H);
+        const p = project3DPoint(item.side, item.dist, 0, camera, STAGE_W, STAGE_H, tr);
         if (!p || p.y < horizonY - 40) continue;
-        this.drawSleighScenery3D(ctx, p, isXmas, item.seed);
+        this.drawSleighScenery3D(ctx, p, isXmas, item.seed, tr?.scenery || 'seoul');
       } else if (item.kind === 'rival') {
-        this.drawRivalSleigh3D(ctx, r, camera, isXmas);
+        this.drawRivalSleigh3D(ctx, r, camera, isXmas, tr);
       } else if (item.kind === 'obj') {
-        this.drawSleighObject3D(ctx, item.obj, camera, isXmas);
+        this.drawSleighObject3D(ctx, item.obj, camera, isXmas, tr);
       }
     }
 
     // 5. Foreground 3D Hero Sleigh (Rudolph Sleigh / Sunrise Cloud Sleigh) + Shadow + Powder Spray!
-    const heroGround = project3DPoint(r.trackX, r.dist + 2.6, 0, camera, STAGE_W, STAGE_H);
+    const heroGround = project3DPoint(r.trackX, r.dist + 2.6, 0, camera, STAGE_W, STAGE_H, tr);
     const heroX = heroGround ? heroGround.x : (STAGE_W * 0.5 + r.trackX * 155);
     const groundY = 604;
     const airLiftPx = r.airY * 32;
@@ -2197,42 +2177,263 @@ export class StageRenderer {
     if (s.bannerTimer > 0 && !s.cutIn) this.drawBanner(ctx, s);
   }
 
-  drawSleighScenery3D(ctx, p, isXmas, seed) {
+  drawCitySkyline3D(ctx, cityId, horizonY, curveShift, isXmas) {
+    ctx.save();
+    const ox = curveShift * 0.55;
+    const baseCol = isXmas ? 'rgba(20, 32, 68, 0.88)' : 'rgba(98, 28, 66, 0.72)';
+
+    // Twinkling stars in upper sky
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
+    for (let i = 0; i < 18; i++) {
+      const sx = ((i * 67 + ox * 0.2) % STAGE_W + STAGE_W) % STAGE_W;
+      const sy = 24 + (i * 31) % Math.max(40, horizonY - 60);
+      ctx.fillRect(sx, sy, 2, 2);
+    }
+
+    if (cityId === 'seoul') {
+      // Namsan Mountain + Iconic N Seoul Tower + Lotte World Tower silhouette!
+      ctx.fillStyle = baseCol;
+      ctx.beginPath();
+      ctx.moveTo(-20, horizonY + 8);
+      ctx.quadraticCurveTo(155 + ox, horizonY - 78, 305 + ox, horizonY + 8);
+      ctx.lineTo(STAGE_W + 20, horizonY + 8);
+      ctx.closePath();
+      ctx.fill();
+      // N Seoul Tower on Namsan crest
+      const tx = 165 + ox;
+      const ty = horizonY - 40;
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillRect(tx - 3, ty - 52, 6, 52);
+      ctx.fillStyle = '#ff4b6e';
+      drawRoundedRect(ctx, tx - 14, ty - 62, 28, 12, 4);
+      ctx.fill();
+      ctx.fillStyle = '#ffd83b';
+      ctx.fillRect(tx - 1.5, ty - 84, 3, 22);
+      drawStar(ctx, tx, ty - 86, 6, '#4de1d6');
+      // Lotte World Tower on right
+      const lx = 338 + ox * 0.8;
+      ctx.fillStyle = baseCol;
+      ctx.beginPath();
+      ctx.moveTo(lx - 10, horizonY + 6);
+      ctx.lineTo(lx - 2, horizonY - 94);
+      ctx.lineTo(lx + 2, horizonY - 94);
+      ctx.lineTo(lx + 10, horizonY + 6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255, 232, 117, 0.7)';
+      ctx.fillRect(lx - 1, horizonY - 82, 2, 64);
+    } else if (cityId === 'tokyo') {
+      // Iconic Snow-Capped Mt. Fuji + Glowing Red-White Tokyo Tower!
+      const fx = 210 + ox * 0.5;
+      ctx.fillStyle = '#2d1e54';
+      ctx.beginPath();
+      ctx.moveTo(fx - 135, horizonY + 6);
+      ctx.lineTo(fx - 26, horizonY - 88);
+      ctx.lineTo(fx + 26, horizonY - 88);
+      ctx.lineTo(fx + 135, horizonY + 6);
+      ctx.closePath();
+      ctx.fill();
+      // Snow cap
+      ctx.fillStyle = '#f8fafc';
+      ctx.beginPath();
+      ctx.moveTo(fx - 46, horizonY - 62);
+      ctx.lineTo(fx - 26, horizonY - 88);
+      ctx.lineTo(fx + 26, horizonY - 88);
+      ctx.lineTo(fx + 46, horizonY - 62);
+      ctx.lineTo(fx + 20, horizonY - 54);
+      ctx.lineTo(fx, horizonY - 64);
+      ctx.lineTo(fx - 20, horizonY - 54);
+      ctx.closePath();
+      ctx.fill();
+      // Tokyo Tower glowing red-orange on right
+      const tx = 330 + ox * 0.85;
+      ctx.strokeStyle = '#ff4b6e';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(tx - 18, horizonY + 4);
+      ctx.lineTo(tx, horizonY - 92);
+      ctx.lineTo(tx + 18, horizonY + 4);
+      ctx.stroke();
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(tx - 10, horizonY - 38, 20, 6);
+      ctx.fillRect(tx - 6, horizonY - 64, 12, 5);
+      drawStar(ctx, tx, horizonY - 94, 5, '#ffd83b');
+    } else if (cityId === 'paris') {
+      // Sparkling Golden Eiffel Tower + Arc de Triomphe!
+      const ex = 210 + ox * 0.7;
+      ctx.fillStyle = '#ffd83b';
+      ctx.shadowColor = '#ffd83b';
+      ctx.shadowBlur = 14;
+      ctx.beginPath();
+      ctx.moveTo(ex - 36, horizonY + 6);
+      ctx.quadraticCurveTo(ex - 8, horizonY - 44, ex - 2, horizonY - 118);
+      ctx.lineTo(ex + 2, horizonY - 118);
+      ctx.quadraticCurveTo(ex + 8, horizonY - 44, ex + 36, horizonY + 6);
+      ctx.lineTo(ex + 18, horizonY + 6);
+      ctx.quadraticCurveTo(ex, horizonY - 26, ex - 18, horizonY + 6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      // Sweeping golden Eiffel lighthouse beam
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const ang = Math.sin(this.time * 1.4) * 0.45;
+      ctx.strokeStyle = 'rgba(255, 240, 150, 0.35)';
+      ctx.lineWidth = 10;
+      ctx.beginPath();
+      ctx.moveTo(ex, horizonY - 114);
+      ctx.lineTo(ex + Math.sin(ang) * 180, horizonY - 114 - Math.cos(ang) * 65);
+      ctx.stroke();
+      ctx.restore();
+      // Arc de Triomphe on left
+      const ax = 82 + ox * 0.8;
+      ctx.fillStyle = baseCol;
+      ctx.fillRect(ax - 22, horizonY - 36, 44, 42);
+      ctx.fillStyle = isXmas ? '#35225e' : '#ff7b3b';
+      ctx.beginPath();
+      ctx.arc(ax, horizonY + 6, 11, Math.PI, 0);
+      ctx.fill();
+    } else if (cityId === 'newyork') {
+      // Manhattan Skyscrapers + Empire State Building + Glowing Times Square Neon!
+      const bldgs = [
+        { x: 40, w: 32, h: 68 }, { x: 84, w: 28, h: 92 }, { x: 130, w: 38, h: 58 },
+        { x: 205, w: 34, h: 112, spire: true }, { x: 268, w: 36, h: 78 }, { x: 322, w: 32, h: 96 }, { x: 374, w: 34, h: 62 }
+      ];
+      for (const b of bldgs) {
+        const bx = b.x + ox * 0.7;
+        ctx.fillStyle = baseCol;
+        ctx.fillRect(bx - b.w / 2, horizonY - b.h, b.w, b.h + 10);
+        if (b.spire) {
+          ctx.fillStyle = '#00d4ff';
+          ctx.fillRect(bx - 1.5, horizonY - b.h - 28, 3, 28);
+          drawStar(ctx, bx, horizonY - b.h - 30, 5, '#ff4b6e');
+        }
+        // Lit neon skyscraper windows
+        ctx.fillStyle = b.spire ? '#ffd83b' : '#4de1d6';
+        for (let wy = horizonY - b.h + 8; wy < horizonY - 6; wy += 11) {
+          ctx.fillRect(bx - b.w / 2 + 5, wy, b.w - 10, 3);
+        }
+      }
+    } else if (cityId === 'alps') {
+      // Vivid Emerald Aurora Borealis + Razor-Sharp Matterhorn Peak!
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const aurG = ctx.createLinearGradient(0, 20, STAGE_W, horizonY - 40);
+      aurG.addColorStop(0, 'rgba(56, 239, 125, 0)');
+      aurG.addColorStop(0.35, 'rgba(56, 239, 125, 0.35)');
+      aurG.addColorStop(0.7, 'rgba(139, 92, 246, 0.32)');
+      aurG.addColorStop(1, 'rgba(56, 239, 125, 0)');
+      ctx.fillStyle = aurG;
+      ctx.beginPath();
+      ctx.moveTo(0, 75 + Math.sin(this.time) * 12);
+      ctx.bezierCurveTo(140, 30, 280, 120, STAGE_W, 55 + Math.cos(this.time) * 12);
+      ctx.lineTo(STAGE_W, 130);
+      ctx.lineTo(0, 145);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+      // Jagged Matterhorn Peak
+      const mx = 210 + ox * 0.55;
+      ctx.fillStyle = '#1e3a5f';
+      ctx.beginPath();
+      ctx.moveTo(mx - 125, horizonY + 8);
+      ctx.lineTo(mx - 18, horizonY - 108);
+      ctx.lineTo(mx + 6, horizonY - 114);
+      ctx.lineTo(mx + 125, horizonY + 8);
+      ctx.closePath();
+      ctx.fill();
+      // Sunlit / snow ridge on right face
+      ctx.fillStyle = '#e0f2fe';
+      ctx.beginPath();
+      ctx.moveTo(mx + 6, horizonY - 114);
+      ctx.lineTo(mx + 48, horizonY - 42);
+      ctx.lineTo(mx + 6, horizonY - 22);
+      ctx.lineTo(mx - 6, horizonY - 76);
+      ctx.closePath();
+      ctx.fill();
+    } else if (cityId === 'london') {
+      // Glowing Big Ben Clock Tower + Rotating London Eye Ferris Wheel!
+      const lx = 115 + ox * 0.75;
+      ctx.fillStyle = '#4a1d3d';
+      ctx.fillRect(lx - 14, horizonY - 94, 28, 102);
+      ctx.beginPath();
+      ctx.moveTo(lx - 16, horizonY - 94);
+      ctx.lineTo(lx, horizonY - 124);
+      ctx.lineTo(lx + 16, horizonY - 94);
+      ctx.closePath();
+      ctx.fill();
+      // Glowing Big Ben golden clock face
+      ctx.fillStyle = '#ffe875';
+      ctx.beginPath();
+      ctx.arc(lx, horizonY - 74, 8, 0, Math.PI * 2);
+      ctx.fill();
+      // Rotating London Eye on right!
+      const wx = 302 + ox * 0.75;
+      const wy = horizonY - 52;
+      ctx.strokeStyle = '#ff6ba9';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(wx, wy, 42, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(255, 232, 117, 0.55)';
+      ctx.lineWidth = 1.4;
+      for (let k = 0; k < 8; k++) {
+        const a = (k / 8) * Math.PI * 2 + this.time * 0.35;
+        ctx.beginPath();
+        ctx.moveTo(wx, wy);
+        ctx.lineTo(wx + Math.cos(a) * 42, wy + Math.sin(a) * 42);
+        ctx.stroke();
+      }
+      ctx.fillStyle = baseCol;
+      ctx.fillRect(wx - 4, wy, 8, 60);
+    }
+    ctx.restore();
+  }
+
+  drawSleighScenery3D(ctx, p, isXmas, seed, scenery = 'seoul') {
     const h = Math.max(8, p.scale * 11.5);
     const w = h * 0.62;
     ctx.save();
     ctx.translate(p.x, p.y);
-    if (isXmas) {
-      // 3D Snowy Christmas Pine Tree + Golden Star!
-      ctx.fillStyle = '#4a2e1d';
-      ctx.fillRect(-w * 0.12, -h * 0.22, w * 0.24, h * 0.22);
-      ctx.fillStyle = seed % 2 === 0 ? '#166534' : '#14532d';
-      for (let tier = 0; tier < 3; tier++) {
-        const ty = -h * (0.22 + tier * 0.24);
-        const tw = w * (0.55 - tier * 0.12);
-        ctx.beginPath();
-        ctx.moveTo(0, ty - h * 0.34);
-        ctx.lineTo(-tw, ty);
-        ctx.lineTo(tw, ty);
-        ctx.closePath();
-        ctx.fill();
-        // Snow cap on branches
-        ctx.fillStyle = '#e8f5ff';
-        ctx.beginPath();
-        ctx.moveTo(0, ty - h * 0.34);
-        ctx.lineTo(-tw * 0.45, ty - h * 0.18);
-        ctx.lineTo(tw * 0.45, ty - h * 0.18);
-        ctx.closePath();
-        ctx.fill();
-        ctx.fillStyle = seed % 2 === 0 ? '#166534' : '#14532d';
-      }
-      if (h > 22) drawStar(ctx, 0, -h * 1.04, Math.max(3, w * 0.14), '#ffe066');
-    } else {
-      // 3D Korean Cheongsachorong Lantern Gate Post!
+    if (scenery === 'tokyo') {
+      // Glowing Vermilion Japanese Torii Pillar Gate!
+      ctx.fillStyle = '#e11d48';
+      ctx.fillRect(-w * 0.28, -h * 0.85, w * 0.12, h * 0.85);
+      ctx.fillRect(w * 0.16, -h * 0.85, w * 0.12, h * 0.85);
+      ctx.fillRect(-w * 0.42, -h * 0.92, w * 0.84, Math.max(2, h * 0.11));
+      ctx.fillStyle = '#ffd83b';
+      ctx.fillRect(-w * 0.32, -h * 0.72, w * 0.64, Math.max(1.5, h * 0.06));
+    } else if (scenery === 'paris') {
+      // Champagne-Gold Parisian Boulevard Streetlamp!
+      ctx.fillStyle = '#312e81';
+      ctx.fillRect(-w * 0.06, -h * 0.92, w * 0.12, h * 0.92);
+      ctx.fillStyle = '#ffe875';
+      ctx.shadowColor = '#ffd83b';
+      ctx.shadowBlur = 8;
+      ctx.beginPath();
+      ctx.arc(0, -h * 0.94, Math.max(3, w * 0.22), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+    } else if (scenery === 'newyork') {
+      // Glowing Times Square Neon Billboard Tower!
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(-w * 0.32, -h * 0.96, w * 0.64, h * 0.96);
+      ctx.fillStyle = seed % 2 === 0 ? '#00d4ff' : '#ff4b6e';
+      ctx.fillRect(-w * 0.24, -h * 0.86, w * 0.48, h * 0.36);
+      ctx.fillStyle = '#ffd83b';
+      ctx.fillRect(-w * 0.24, -h * 0.44, w * 0.48, h * 0.18);
+    } else if (scenery === 'london') {
+      // Classic Red London Telephone Booth!
+      ctx.fillStyle = '#dc2626';
+      drawRoundedRect(ctx, -w * 0.26, -h * 0.78, w * 0.52, h * 0.78, Math.max(2, w * 0.12));
+      ctx.fill();
+      ctx.fillStyle = '#fef08a';
+      ctx.fillRect(-w * 0.17, -h * 0.64, w * 0.34, h * 0.36);
+    } else if (scenery === 'seoul' && !isXmas) {
+      // Korean Cheongsachorong Lantern Gate Post!
       ctx.fillStyle = '#7c2d12';
       ctx.fillRect(-w * 0.08, -h * 0.95, w * 0.16, h * 0.95);
       ctx.fillRect(-w * 0.34, -h * 0.96, w * 0.68, Math.max(2, h * 0.08));
-      // Glowing red/blue lantern orb
       const lr = Math.max(3, w * 0.2);
       ctx.fillStyle = '#ff3b5c';
       ctx.beginPath();
@@ -2245,12 +2446,36 @@ export class StageRenderer {
       ctx.strokeStyle = '#ffd83b';
       ctx.lineWidth = Math.max(1, lr * 0.22);
       ctx.stroke();
+    } else {
+      // Snowy Christmas / Alpine Pine Tree + Golden Star!
+      ctx.fillStyle = '#4a2e1d';
+      ctx.fillRect(-w * 0.12, -h * 0.22, w * 0.24, h * 0.22);
+      ctx.fillStyle = seed % 2 === 0 ? '#166534' : '#14532d';
+      for (let tier = 0; tier < 3; tier++) {
+        const ty = -h * (0.22 + tier * 0.24);
+        const tw = w * (0.55 - tier * 0.12);
+        ctx.beginPath();
+        ctx.moveTo(0, ty - h * 0.34);
+        ctx.lineTo(-tw, ty);
+        ctx.lineTo(tw, ty);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#e8f5ff';
+        ctx.beginPath();
+        ctx.moveTo(0, ty - h * 0.34);
+        ctx.lineTo(-tw * 0.45, ty - h * 0.18);
+        ctx.lineTo(tw * 0.45, ty - h * 0.18);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = seed % 2 === 0 ? '#166534' : '#14532d';
+      }
+      if (h > 22) drawStar(ctx, 0, -h * 1.04, Math.max(3, w * 0.14), '#ffe066');
     }
     ctx.restore();
   }
 
-  drawSleighObject3D(ctx, obj, camera, isXmas) {
-    const p = project3DPoint(obj.trackX, obj.dist, obj.altY || 0, camera, STAGE_W, STAGE_H);
+  drawSleighObject3D(ctx, obj, camera, isXmas, tr = null) {
+    const p = project3DPoint(obj.trackX, obj.dist, obj.altY || 0, camera, STAGE_W, STAGE_H, tr);
     if (!p) return;
     const sc = p.scale;
 
@@ -2279,7 +2504,7 @@ export class StageRenderer {
         ctx.fillText(obj.kind === 'mega_ramp' ? '▲▲ BIG JUMP! ▲▲' : '▲ JUMP ▲', p.x, p.y - rh * 0.34);
       }
     } else if (obj.kind === 'sky_ring') {
-      const groundP = project3DPoint(obj.trackX, obj.dist, 0, camera, STAGE_W, STAGE_H);
+      const groundP = project3DPoint(obj.trackX, obj.dist, 0, camera, STAGE_W, STAGE_H, tr);
       const rad = Math.max(6, sc * 3.1);
       // Faint guide beam down to snow so player can align mid-air!
       if (groundP) {
@@ -2416,9 +2641,9 @@ export class StageRenderer {
     ctx.restore();
   }
 
-  drawRivalSleigh3D(ctx, r, camera, isXmas) {
-    const pGround = project3DPoint(r.rivalX, r.rivalDist, 0, camera, STAGE_W, STAGE_H);
-    const pAir = project3DPoint(r.rivalX, r.rivalDist, r.rivalAirY || 0, camera, STAGE_W, STAGE_H);
+  drawRivalSleigh3D(ctx, r, camera, isXmas, tr = null) {
+    const pGround = project3DPoint(r.rivalX, r.rivalDist, 0, camera, STAGE_W, STAGE_H, tr);
+    const pAir = project3DPoint(r.rivalX, r.rivalDist, r.rivalAirY || 0, camera, STAGE_W, STAGE_H, tr);
     if (!pGround || !pAir) return;
     const sc = pAir.scale;
     const sz = Math.max(16, Math.min(118, sc * 7.8));
@@ -2483,9 +2708,9 @@ export class StageRenderer {
     ctx.textAlign = 'center';
     ctx.fillText('🏁', x, topY - 1);
 
-    // Mega jump tick marks
+    // Mega jump tick marks for this city!
     ctx.fillStyle = '#4de1d6';
-    for (const jd of MEGA_JUMP_DISTS) {
+    for (const jd of (r.megaJumps || MEGA_JUMP_DISTS)) {
       const jy = topY + h * (1 - jd / r.courseLength);
       ctx.fillRect(x - 4, jy - 1, 8, 2);
     }

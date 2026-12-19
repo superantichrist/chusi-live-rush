@@ -1,35 +1,218 @@
 // True 3D Pseudo-3D Downhill Sleigh Racing Engine (OutRun / SSX Alpine Chase-Cam!)
 // Powers both Christmas Rudolph Sleigh Downhill & New Year Sunrise Cloud Sleigh Downhill!
 
-export const COURSE_LENGTH = 2400; // meters to Finish Arch
+export const COURSE_LENGTH = 2400; // default fallback
 export const MEGA_JUMP_DISTS = Object.freeze([580, 1300, 1920]);
 export const MAX_DRAW_DIST = 165;
 
+// 6 Famous World Cities 3D Downhill Sleigh Tracks!
+export const WORLD_TRACKS = Object.freeze([
+  {
+    id: 'seoul',
+    flag: '🇰🇷',
+    city: '서울 · 남산',
+    name: '서울 남산 & 한강 슬로프',
+    landmark: '남산서울타워 · 청사초롱',
+    stars: 2,
+    courseLength: 2200,
+    megaJumps: [540, 1180, 1740],
+    curveFreqA: 0.0042,
+    curveFreqB: 0.0092,
+    curveAmp: 0.92,
+    gradeMult: 1.0,
+    rivalIdolId: 'reina',
+    rivalName: '서울 레이나',
+    rivalPace: 51.5,
+    rewardSp: 120,
+    scenery: 'seoul',
+    accent: '#4de1d6',
+    desc: '남산서울타워 아래로 시원하게 뻗은 첫 월드 투어 코스! 부드러운 S커브와 3대 빅에어 점프!',
+    palette: {
+      skyTop: '#0a1636', skyMid: '#1c3266', skyLow: '#4b5b94',
+      outerA: '#8cb8e6', outerB: '#a7cdf2',
+      roadA: '#f2f8ff', roadB: '#dceeff',
+      curbA: '#ff3b6b', curbB: '#ffffff',
+      dash: 'rgba(56, 189, 248, 0.42)'
+    }
+  },
+  {
+    id: 'tokyo',
+    flag: '🇯🇵',
+    city: '도쿄 · 후지산',
+    name: '도쿄 시부야 & 후지산 다운힐',
+    landmark: '후지산 설봉 · 도쿄타워 · 도리이',
+    stars: 3,
+    courseLength: 2400,
+    megaJumps: [560, 1260, 1900],
+    curveFreqA: 0.0052,
+    curveFreqB: 0.0112,
+    curveAmp: 1.12,
+    gradeMult: 1.08,
+    rivalIdolId: 'karin',
+    rivalName: '시부야 카린',
+    rivalPace: 53.5,
+    rewardSp: 140,
+    scenery: 'tokyo',
+    accent: '#ff6ba9',
+    desc: '후지산과 네온 도쿄타워를 배경으로 붉은 도리이 사이를 카빙하는 테크니컬 슬라롬 코스!',
+    palette: {
+      skyTop: '#16092e', skyMid: '#3a145c', skyLow: '#ff6ba9',
+      outerA: '#9992d6', outerB: '#b5aef0',
+      roadA: '#fff5fa', roadB: '#ffe2f0',
+      curbA: '#ff2e63', curbB: '#ffd83b',
+      dash: 'rgba(255, 107, 169, 0.44)'
+    }
+  },
+  {
+    id: 'paris',
+    flag: '🇫🇷',
+    city: '파리 · 에펠탑',
+    name: '파리 에펠탑 & 샹젤리제 런',
+    landmark: '황금 에펠탑 · 샹젤리제 가로등',
+    stars: 3,
+    courseLength: 2500,
+    megaJumps: [600, 1340, 2020],
+    curveFreqA: 0.0046,
+    curveFreqB: 0.0105,
+    curveAmp: 1.04,
+    gradeMult: 1.12,
+    rivalIdolId: 'ruby',
+    rivalName: '샹젤리제 루비',
+    rivalPace: 55.0,
+    rewardSp: 155,
+    scenery: 'paris',
+    accent: '#ffd83b',
+    desc: '반짝이는 황금 에펠탑과 샹젤리제 불빛 거리를 뚫고 날아오르는 로맨틱 고속 코스!',
+    palette: {
+      skyTop: '#141133', skyMid: '#35225e', skyLow: '#d49a52',
+      outerA: '#8e88bd', outerB: '#a9a2d6',
+      roadA: '#fffaf0', roadB: '#f7ead2',
+      curbA: '#ffd83b', curbB: '#5c2d91',
+      dash: 'rgba(255, 216, 59, 0.48)'
+    }
+  },
+  {
+    id: 'newyork',
+    flag: '🇺🇸',
+    city: '뉴욕 · 타임스퀘어',
+    name: '뉴욕 타임스퀘어 & 브루클린',
+    landmark: '엠파이어 스테이트 · 네온 전광판',
+    stars: 4,
+    courseLength: 2600,
+    megaJumps: [620, 1380, 2100],
+    curveFreqA: 0.0058,
+    curveFreqB: 0.0124,
+    curveAmp: 1.2,
+    gradeMult: 1.18,
+    rivalIdolId: 'scarlet',
+    rivalName: '브로드웨이 스칼렛',
+    rivalPace: 56.8,
+    rewardSp: 175,
+    scenery: 'newyork',
+    accent: '#00d4ff',
+    desc: '화려한 타임스퀘어 네온 빌딩 숲을 뚫고 초고속 직선과 급강하 점프를 즐기는 도심 레이스!',
+    palette: {
+      skyTop: '#071126', skyMid: '#122b57', skyLow: '#2b5876',
+      outerA: '#5f87b8', outerB: '#7aa1cf',
+      roadA: '#eef8ff', roadB: '#d6ecff',
+      curbA: '#00d4ff', curbB: '#ff4b6e',
+      dash: 'rgba(0, 212, 255, 0.48)'
+    }
+  },
+  {
+    id: 'alps',
+    flag: '🇨🇭',
+    city: '스위스 · 알프스',
+    name: '스위스 알프스 마터호른 익스트림',
+    landmark: '마터호른 설봉 · 오로라 · 4대 점프!',
+    stars: 4,
+    courseLength: 2700,
+    megaJumps: [520, 1140, 1740, 2240],
+    curveFreqA: 0.0055,
+    curveFreqB: 0.0118,
+    curveAmp: 1.25,
+    gradeMult: 1.42,
+    rivalIdolId: 'noa',
+    rivalName: '알프스 노아',
+    rivalPace: 58.2,
+    rewardSp: 195,
+    scenery: 'alps',
+    accent: '#38ef7d',
+    desc: '가장 가파른 급경사와 무려 4곳의 초대형 스키점프 구간! 하늘을 나는 익스트림 알프스 설원!',
+    palette: {
+      skyTop: '#041a2b', skyMid: '#0d475e', skyLow: '#38ef7d',
+      outerA: '#7cc6e8', outerB: '#a1ddf7',
+      roadA: '#f5fcff', roadB: '#dbf4ff',
+      curbA: '#38ef7d', curbB: '#ffffff',
+      dash: 'rgba(56, 239, 125, 0.48)'
+    }
+  },
+  {
+    id: 'london',
+    flag: '🇬🇧',
+    city: '런던 · 빅벤',
+    name: '런던 빅벤 & 런던아이 그랑프리',
+    landmark: '빅벤 시계탑 · 런던아이 · 레드 부스',
+    stars: 5,
+    courseLength: 2800,
+    megaJumps: [560, 1220, 1880, 2380],
+    curveFreqA: 0.0062,
+    curveFreqB: 0.0132,
+    curveAmp: 1.32,
+    gradeMult: 1.28,
+    rivalIdolId: 'serena',
+    rivalName: '그랑프리 세레나',
+    rivalPace: 60.0,
+    rewardSp: 230,
+    scenery: 'london',
+    accent: '#ff4769',
+    desc: '빅벤과 회전하는 런던아이 아래 펼쳐지는 월드 투어 파이널! 4대 점프 구간과 여제 세레나의 최종 승부!',
+    palette: {
+      skyTop: '#190a26', skyMid: '#45153b', skyLow: '#b53f5e',
+      outerA: '#7a759e', outerB: '#9590ba',
+      roadA: '#fff6f8', roadB: '#f7e1e8',
+      curbA: '#e11d48', curbB: '#ffd83b',
+      dash: 'rgba(225, 29, 72, 0.44)'
+    }
+  }
+]);
+
+export const WORLD_TRACK_IDS = Object.freeze(WORLD_TRACKS.map(t => t.id));
+
+export function getWorldTrack(trackId = 'seoul') {
+  return WORLD_TRACKS.find(t => t.id === trackId) || WORLD_TRACKS[0];
+}
+
 const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
 
-// Deterministic alpine S-curve curvature at any distance (m)
-export function getSlopeCurve(dist) {
-  return Math.sin(dist * 0.0044) * 0.88 + Math.cos(dist * 0.0098) * 0.42;
+// Deterministic alpine S-curve curvature at any distance (m) tailored per World City!
+export function getSlopeCurve(dist, track = null) {
+  const fA = track?.curveFreqA || 0.0044;
+  const fB = track?.curveFreqB || 0.0098;
+  const amp = track?.curveAmp || 1.0;
+  return (Math.sin(dist * fA) * 0.88 + Math.cos(dist * fB) * 0.42) * amp;
 }
 
 // Continuous downhill grade & dramatic cliff drop-offs after Mega Jump lips!
-export function getSlopeDropRate(dist) {
-  let drop = 0.24 + 0.14 * Math.sin(dist * 0.0065);
-  for (const jd of MEGA_JUMP_DISTS) {
+export function getSlopeDropRate(dist, track = null) {
+  const gMult = track?.gradeMult || 1.0;
+  const jumps = track?.megaJumps || MEGA_JUMP_DISTS;
+  let drop = (0.24 + 0.14 * Math.sin(dist * 0.0065)) * gMult;
+  for (const jd of jumps) {
     const d = dist - jd;
     if (d >= -28 && d < 0) {
       // Ski-jump ramp lip curving slightly upward right before launch!
       drop -= (1 - Math.abs(d) / 28) * 0.48;
     } else if (d >= 0 && d < 95) {
       // Dramatic steep alpine valley drop right after the jump lip!
-      drop += Math.sin((d / 95) * Math.PI) * 0.92;
+      drop += Math.sin((d / 95) * Math.PI) * (0.92 * gMult);
     }
   }
   return drop;
 }
 
 // Project a 3D course point (trackX in [-1.5..1.5], worldDist in m, altY in m) to 2D screen coords
-export function project3DPoint(worldTrackX, worldDist, altY, camera, stageW = 420, stageH = 760) {
+export function project3DPoint(worldTrackX, worldDist, altY, camera, stageW = 420, stageH = 760, track = null) {
   const dz = worldDist - camera.dist;
   if (dz <= 0.5) return null;
 
@@ -38,10 +221,10 @@ export function project3DPoint(worldTrackX, worldDist, altY, camera, stageW = 42
 
   // Integrate gentle road curve & downhill drop between camera and point (3-sample Simpson approx)
   const midDist = camera.dist + dz * 0.5;
-  const avgCurve = (getSlopeCurve(camera.dist) + 2 * getSlopeCurve(midDist) + getSlopeCurve(worldDist)) * 0.25;
+  const avgCurve = (getSlopeCurve(camera.dist, track) + 2 * getSlopeCurve(midDist, track) + getSlopeCurve(worldDist, track)) * 0.25;
   const curveShift = avgCurve * dz * dz * 0.0022;
 
-  const avgDrop = (getSlopeDropRate(camera.dist) + 2 * getSlopeDropRate(midDist) + getSlopeDropRate(worldDist)) * 0.25;
+  const avgDrop = (getSlopeDropRate(camera.dist, track) + 2 * getSlopeDropRate(midDist, track) + getSlopeDropRate(worldDist, track)) * 0.25;
   const hillShift = avgDrop * dz * 0.26;
 
   const horizonY = camera.horizonY;
@@ -58,14 +241,17 @@ export function project3DPoint(worldTrackX, worldDist, altY, camera, stageW = 42
   };
 }
 
-export function createSleighRaceState(seasonId = 'christmas', rand = Math.random) {
+export function createSleighRaceState(seasonId = 'christmas', rand = Math.random, trackId = 'seoul') {
   const isXmas = seasonId !== 'newyear';
+  const track = getWorldTrack(trackId);
+  const courseLen = track.courseLength;
+  const megaJumps = track.megaJumps;
   const objects = [];
   let nextObjId = 1;
 
-  // 1. Place the 3 signature MEGA JUMP ZONES + floating mid-air Sky Bonus Rings!
-  for (let j = 0; j < MEGA_JUMP_DISTS.length; j++) {
-    const jd = MEGA_JUMP_DISTS[j];
+  // 1. Place this city's MEGA JUMP ZONES + floating mid-air Sky Bonus Rings!
+  for (let j = 0; j < megaJumps.length; j++) {
+    const jd = megaJumps[j];
     objects.push({
       id: nextObjId++,
       kind: 'mega_ramp',
@@ -74,7 +260,7 @@ export function createSleighRaceState(seasonId = 'christmas', rand = Math.random
       altY: 0,
       width: 1.9,
       hit: false,
-      label: j === 2 ? 'FINAL BIG JUMP!!' : `MEGA JUMP ${j + 1}!`
+      label: j === megaJumps.length - 1 ? `${track.flag} FINAL BIG JUMP!!` : `${track.flag} MEGA JUMP ${j + 1}!`
     });
     // 3 floating golden/festive sky rings suspended along the big-air parabola!
     const ringOffsets = [
@@ -95,11 +281,12 @@ export function createSleighRaceState(seasonId = 'christmas', rand = Math.random
     }
   }
 
-  // 2. Populate winding downhill course (90m .. COURSE_LENGTH - 80m) with gates, ramps, gifts, obstacles & cheering fans!
+  // 2. Populate winding downhill course (90m .. courseLen - 75m) with gates, ramps, gifts, obstacles & cheering fans!
   const obstacleTypes = isXmas ? ['snowman', 'pine', 'ice_rock'] : ['drum_gate', 'cloud_rock', 'lantern_pillar'];
-  for (let d = 90; d < COURSE_LENGTH - 75; d += 34) {
+  const spacing = track.stars >= 4 ? 31 : 34;
+  for (let d = 90; d < courseLen - 75; d += spacing) {
     // Keep Mega Jump launch & landing zones clean of ground hazards!
-    const nearMega = MEGA_JUMP_DISTS.some(jd => d >= jd - 38 && d <= jd + 95);
+    const nearMega = megaJumps.some(jd => d >= jd - 38 && d <= jd + 95);
     if (nearMega) continue;
 
     const r = rand();
@@ -213,13 +400,13 @@ export function createSleighRaceState(seasonId = 'christmas', rand = Math.random
     }
   }
 
-  // Guarantee VIP Neka cheering spot at 980m & 1660m!
-  for (const nd of [980, 1660]) {
+  // Guarantee VIP Neka cheering spots along this city's course!
+  for (const nd of [Math.round(courseLen * 0.42), Math.round(courseLen * 0.72)]) {
     objects.push({
       id: nextObjId++,
       kind: 'fan_cheer',
       isNeka: true,
-      trackX: nd === 980 ? -0.92 : 0.92,
+      trackX: nd < courseLen * 0.5 ? -0.92 : 0.92,
       dist: nd,
       altY: 0,
       width: 0.45,
@@ -227,12 +414,12 @@ export function createSleighRaceState(seasonId = 'christmas', rand = Math.random
     });
   }
 
-  // 3. Finish Line Arch at COURSE_LENGTH!
+  // 3. Finish Line Arch at courseLen!
   objects.push({
     id: nextObjId++,
     kind: 'finish',
     trackX: 0,
-    dist: COURSE_LENGTH,
+    dist: courseLen,
     altY: 0,
     width: 2.2,
     hit: false
@@ -243,10 +430,13 @@ export function createSleighRaceState(seasonId = 'christmas', rand = Math.random
 
   return {
     seasonId,
-    courseLength: COURSE_LENGTH,
+    trackId: track.id,
+    track,
+    courseLength: courseLen,
+    megaJumps,
     dist: 0,
     speed: 36, // m/s (~72 km/h display = speed * 2.2)
-    baseTopSpeed: 54,
+    baseTopSpeed: 54 + (track.stars - 2) * 1.4,
     trackX: 0, // [-0.95..+0.95]
     targetTrackX: 0,
     steerVx: 0,
@@ -269,13 +459,14 @@ export function createSleighRaceState(seasonId = 'christmas', rand = Math.random
     rank: 1, // 1 or 2
     finished: false,
     finishRank: 1,
-    // Head-to-Head Rival Sleigh Racer!
-    rivalIdolId: isXmas ? 'reina' : 'serena',
-    rivalName: isXmas ? '스노우 레이나' : '문라이트 세레나',
+    // Head-to-Head Rival Sleigh Racer tailored per World City!
+    rivalIdolId: track.rivalIdolId,
+    rivalName: track.rivalName,
+    rivalPace: track.rivalPace,
     rivalDist: 24, // Rival starts slightly ahead so you chase & overtake!
     rivalX: 0.28,
     rivalAirY: 0,
-    rivalSpeed: 49,
+    rivalSpeed: track.rivalPace - 3,
     rivalTaunt: '',
     rivalTauntTimer: 0,
     // 3D Carved Twin Runner Snow Tracks (stored in world coordinates!)
@@ -331,7 +522,7 @@ export function stepSleighRace(engine, dt) {
   r.trackX = clamp(r.trackX + r.steerVx * dt, -0.96, 0.96);
   // Also gently pull downhill along steep curve centrifugal force (subtle realism!)
   if (r.airY <= 0.05 && Math.abs(r.steerVx) < 0.25) {
-    const curvePush = -getSlopeCurve(r.dist) * 0.055 * (r.speed / 55);
+    const curvePush = -getSlopeCurve(r.dist, r.track) * 0.055 * (r.speed / 55);
     r.trackX = clamp(r.trackX + curvePush * dt, -0.96, 0.96);
     r.targetTrackX = clamp(r.targetTrackX + curvePush * 0.5 * dt, -0.96, 0.96);
   }
@@ -346,7 +537,7 @@ export function stepSleighRace(engine, dt) {
   }
 
   // 2. Downhill Speed Physics (Gravity + Tuck + Boosts + Slipstream + Off-track snowbank drag)
-  const grade = getSlopeDropRate(r.dist);
+  const grade = getSlopeDropRate(r.dist, r.track);
   const offTrack = Math.abs(r.trackX) > 0.88 && r.airY <= 0.05;
   const slipstream = (r.rivalDist - r.dist > 5) && (r.rivalDist - r.dist < 34) && Math.abs(r.rivalX - r.trackX) < 0.36;
   r.slipstreamTimer = slipstream ? Math.min(1, r.slipstreamTimer + dt * 2.5) : Math.max(0, r.slipstreamTimer - dt * 3);
@@ -404,17 +595,17 @@ export function stepSleighRace(engine, dt) {
     }
   }
 
-  // 4. Rival Sleigh Racer AI (Exciting rubber-banded downhill duel!)
+  // 4. Rival Sleigh Racer AI (Exciting rubber-banded downhill duel scaled to this World City!)
   const gap = r.dist - r.rivalDist;
-  let rivalTargetSpd = 53.5 + Math.sin(r.raceTime * 0.9) * 3.5;
+  let rivalTargetSpd = (r.rivalPace || 53.5) + Math.sin(r.raceTime * 0.9) * 3.5;
   if (gap > 55) rivalTargetSpd += 8.5; // Catches up if far behind
   else if (gap < -70) rivalTargetSpd -= 7.5; // Gives you an exciting chance to overtake!
   r.rivalSpeed += (rivalTargetSpd - r.rivalSpeed) * Math.min(1, dt * 2.4);
   r.rivalDist += r.rivalSpeed * dt;
   r.rivalX = Math.sin(r.rivalDist * 0.011) * 0.56;
-  // Rival also jumps off Mega Jump lips in 3D!
+  // Rival also jumps off this city's Mega Jump lips in 3D!
   let rAir = 0;
-  for (const jd of MEGA_JUMP_DISTS) {
+  for (const jd of (r.megaJumps || MEGA_JUMP_DISTS)) {
     const d = r.rivalDist - jd;
     if (d > 0 && d < 85) {
       rAir = Math.sin((d / 85) * Math.PI) * 5.2;

@@ -10,7 +10,7 @@ import {
   resolveActiveSeason,
   getChusiSpriteForSeason
 } from '../season.js';
-import { COURSE_LENGTH, MEGA_JUMP_DISTS, project3DPoint } from '../sleigh3d.js';
+import { COURSE_LENGTH, MEGA_JUMP_DISTS, WORLD_TRACKS, WORLD_TRACK_IDS, getWorldTrack, project3DPoint } from '../sleigh3d.js';
 import { GOODS_COLLECTION } from '../data.js';
 import { LiveRushEngine } from '../engine.js';
 import { migrateAndNormalizeSave } from '../regime.js';
@@ -84,7 +84,8 @@ test('3D downhill sleigh racing launches Mega Jumps, performs 360 air tricks, le
     assert.equal(engine.state.kind, 'seasonal');
     assert.equal(engine.state.seasonId, sid);
     assert.ok(engine.state.sleigh !== null);
-    assert.equal(engine.state.sleigh.courseLength, COURSE_LENGTH);
+    const seoulTrack = getWorldTrack('seoul');
+    assert.equal(engine.state.sleigh.courseLength, seoulTrack.courseLength);
 
     // Carve right -> trackX shifts and snow tracks record
     engine.setKeyMove('right', true);
@@ -93,8 +94,8 @@ test('3D downhill sleigh racing launches Mega Jumps, performs 360 air tricks, le
     assert.ok(engine.state.sleigh.tracks.length > 0);
     engine.setKeyMove('right', false);
 
-    // Jump straight onto Mega Jump 1 (580m) -> launches into Big Air -> perform 360 Air Trick!
-    engine.state.sleigh.dist = MEGA_JUMP_DISTS[0] - 2;
+    // Jump straight onto Mega Jump 1 -> launches into Big Air -> perform 360 Air Trick!
+    engine.state.sleigh.dist = seoulTrack.megaJumps[0] - 2;
     engine.step(0.08);
     assert.ok(engine.state.sleigh.airY > 0.2, 'Mega Jump must launch sleigh into the air');
     assert.ok(engine.state.sleigh.jumpCount >= 1);
@@ -106,9 +107,9 @@ test('3D downhill sleigh racing launches Mega Jumps, performs 360 air tricks, le
     assert.equal(tricked, true);
     assert.equal(engine.state.sleigh.trickCount, 1);
 
-    // Race across Finish Line (2400m) -> finishes race & triggers Cheki Bonus!
-    engine.state.sleigh.dist = COURSE_LENGTH - 2;
-    engine.state.sleigh.rivalDist = COURSE_LENGTH - 35;
+    // Race across Finish Line -> finishes race & triggers Cheki Bonus!
+    engine.state.sleigh.dist = seoulTrack.courseLength - 2;
+    engine.state.sleigh.rivalDist = seoulTrack.courseLength - 35;
     engine.step(0.08);
     assert.equal(engine.state.sleigh.finished, true);
     assert.equal(engine.state.sleigh.finishRank, 1);
@@ -116,7 +117,29 @@ test('3D downhill sleigh racing launches Mega Jumps, performs 360 air tricks, le
   }
 });
 
-test('save migration preserves seasonalTheme, seasonalClears, and bestSleighTimes losslessly', () => {
+test('all 6 famous world city tracks have unique courses, landmarks, Mega Jumps, rivals, and lossless save records', () => {
+  assert.equal(WORLD_TRACKS.length, 6);
+  assert.deepEqual(WORLD_TRACK_IDS, ['seoul', 'tokyo', 'paris', 'newyork', 'alps', 'london']);
+  assert.ok(GOODS_COLLECTION.some(g => g.id === 'world_sleigh_trophy'));
+
+  for (const tr of WORLD_TRACKS) {
+    const engine = new LiveRushEngine(() => {}, () => 0.4);
+    engine.startSeasonalStage(SEASON_CONFIGS.christmas.specialStage, ['chusi'], null, { trackId: tr.id });
+    assert.equal(engine.state.sleigh.trackId, tr.id);
+    assert.equal(engine.state.sleigh.courseLength, tr.courseLength);
+    assert.equal(engine.state.sleigh.rivalIdolId, tr.rivalIdolId);
+    assert.ok(engine.state.sleigh.megaJumps.length >= 3);
+    // Step 10 ticks cleanly on every world city track
+    for (let i = 0; i < 10; i++) engine.step(0.05);
+    assert.ok(engine.state.sleigh.dist > 10);
+  }
+
+  // Swiss Alps & London finale feature 4 Mega Jump zones!
+  assert.equal(getWorldTrack('alps').megaJumps.length, 4);
+  assert.equal(getWorldTrack('london').megaJumps.length, 4);
+});
+
+test('save migration preserves seasonalTheme, seasonalClears, bestSleighTimes, and worldTrackRecords losslessly', () => {
   const raw = {
     version: 3,
     v2Migrated: true,
@@ -124,11 +147,17 @@ test('save migration preserves seasonalTheme, seasonalClears, and bestSleighTime
     bestScore: 210000,
     settings: { sound: true, bgm: true, volume: 0.6, haptics: true, seasonTheme: 'newyear' },
     seasonalClears: { christmas: 2, newyear: 1 },
-    bestSleighTimes: { christmas: 41.2, newyear: 39.8 }
+    bestSleighTimes: { christmas: 41.2, newyear: 39.8 },
+    worldTrackRecords: {
+      paris: { bestTime: 44.5, bestRank: 1, clears: 3 },
+      london: { bestTime: 51.2, bestRank: 2, clears: 1 }
+    }
   };
   const { save } = migrateAndNormalizeSave(raw, '2026-12-19');
   assert.equal(save.bestScore, 210000);
   assert.equal(save.settings.seasonTheme, 'newyear');
   assert.deepEqual(save.seasonalClears, { christmas: 2, newyear: 1 });
   assert.deepEqual(save.bestSleighTimes, { christmas: 41.2, newyear: 39.8 });
+  assert.deepEqual(save.worldTrackRecords.paris, { bestTime: 44.5, bestRank: 1, clears: 3 });
+  assert.deepEqual(save.worldTrackRecords.london, { bestTime: 51.2, bestRank: 2, clears: 1 });
 });

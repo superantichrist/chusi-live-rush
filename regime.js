@@ -98,9 +98,10 @@ export function defaultSave() {
     bossRushClears: 0,
     // v8.0 My Livehouse (Facilities, Idle Dispatches & P2P Shared Directory)
     house: defaultHouseState(),
-    // v9.0 Seasonal Special Stage clears & 3D Downhill best race times
+    // v9.0~v10.0 Seasonal Special Stage clears & World Tour 3D Downhill records
     seasonalClears: { christmas: 0, newyear: 0 },
-    bestSleighTimes: { christmas: null, newyear: null }
+    bestSleighTimes: { christmas: null, newyear: null },
+    worldTrackRecords: {}
   };
 }
 
@@ -230,6 +231,19 @@ export function migrateAndNormalizeSave(raw, todayKey = localDateKey()) {
       christmas: Number.isFinite(xt) && xt > 0 ? Number(xt.toFixed(1)) : null,
       newyear: Number.isFinite(nt) && nt > 0 ? Number(nt.toFixed(1)) : null
     };
+  }
+  if (raw.worldTrackRecords && typeof raw.worldTrackRecords === 'object') {
+    const clean = {};
+    for (const [tid, rec] of Object.entries(raw.worldTrackRecords)) {
+      if (!rec || typeof rec !== 'object') continue;
+      const bt = Number(rec.bestTime);
+      clean[String(tid).slice(0, 20)] = {
+        bestTime: Number.isFinite(bt) && bt > 0 ? Number(bt.toFixed(1)) : null,
+        bestRank: rec.bestRank === 1 ? 1 : 2,
+        clears: Math.max(0, Math.floor(Number(rec.clears) || 0))
+      };
+    }
+    base.worldTrackRecords = clean;
   }
 
   let migratedFromV1 = false;

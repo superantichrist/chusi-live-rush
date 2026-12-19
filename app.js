@@ -77,6 +77,7 @@ import {
   getSpecialStageForSeason,
   getSeasonScheduleHint
 } from './season.js';
+import { WORLD_TRACKS, WORLD_TRACK_IDS, getWorldTrack } from './sleigh3d.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -133,6 +134,7 @@ let lastFrame = performance.now();
 let albumTab = 'idols';
 let regimeTab = 'deck';
 let chapterAct = 1;
+let selectedWorldMount = null; // null = follow active season ('christmas' | 'newyear')
 let resultPrimaryAction = null;
 let resultSecondaryAction = null;
 
@@ -175,14 +177,13 @@ function applySeasonalTheme() {
   const stageCfg = SEASON_CONFIGS[stageSid];
   if (playBtn && stageCfg) {
     $('season-btn-thumb').src = stageCfg.rideSkin;
-    $('season-play-label').textContent = stageCfg.buttonLabel;
-    const clears = save.seasonalClears?.[stageSid] || 0;
-    const bestT = save.bestSleighTimes?.[stageSid];
-    $('season-play-sub').textContent = bestT
-      ? `🏆 최단 ${bestT}초 · ${clears}회 완주 · 3D 다운힐 점프 레이스!`
-      : clears > 0
-        ? `✨ ${clears}회 완주 · 3D 다운힐 점프 레이스!`
-        : stageCfg.buttonSub;
+    const wonCities = WORLD_TRACK_IDS.filter(id => save.worldTrackRecords?.[id]?.bestRank === 1).length;
+    $('season-play-label').textContent = stageSid === 'newyear'
+      ? '🌍 3D 월드 투어 해돋이 썰매 · 6대 도시!'
+      : '🌍 3D 월드 투어 루돌프 썰매 · 6대 도시!';
+    $('season-play-sub').textContent = wonCities > 0
+      ? `🏆 1위 제패 ${wonCities}/6 도시 · 서울·도쿄·파리·뉴욕·알프스·런던!`
+      : '서울·도쿄·파리·뉴욕·알프스·런던 3D 다운힐 점프 레이스!';
   }
 }
 
@@ -490,7 +491,7 @@ function updatePlayHUD() {
   const r = s.kind === 'seasonal' ? s.sleigh : null;
   const shortVenue = (s.stageConfig.venue || '').split('·')[0].trim();
   const stageName = r
-    ? `${r.rank === 1 ? '🏆 1ST' : '🥈 2ND'} · ${Math.min(r.courseLength, Math.floor(r.dist))}m / ${r.courseLength}m`
+    ? `${r.track?.flag || '🌍'} ${r.rank === 1 ? '🏆1ST' : '🥈2ND'} · ${Math.min(r.courseLength, Math.floor(r.dist))}m/${r.courseLength}m`
     : s.kind === 'story'
       ? `CH.${s.stageConfig.number} ${shortVenue}`
       : s.kind === 'boss_rush'
@@ -938,31 +939,33 @@ function launchBossRush() {
   setTimeout(() => { if (screen === 'play') $('drag-hint').hidden = true; }, 2400);
 }
 
-function launchSeasonalStage(seasonId = null, playIntro = true) {
+function launchSeasonalStage(seasonId = null, playIntro = false, trackId = 'seoul') {
   closeModal();
   const sid = seasonId === 'newyear' || seasonId === 'christmas'
     ? seasonId
     : (activeSeasonId() === 'newyear' ? 'newyear' : 'christmas');
   const sCfg = SEASON_CONFIGS[sid];
   const stageCfg = sCfg.specialStage;
+  const track = getWorldTrack(trackId);
   story.setChusiSprite(sCfg.chusiSkin);
 
   const begin = () => {
     activateAudio(true);
     audio?.setBgmTheme?.(sCfg.bgmTheme);
-    const opts = buildRunOptions();
+    const opts = { ...buildRunOptions(), trackId: track.id };
     engine.startSeasonalStage(stageCfg, save.selectedSquad, dailyFortune(), opts);
     setScreen('play');
     updatePlayHUD();
     const hint = $('drag-hint');
-    hint.textContent = '✦ 좌우 드래그 3D 카빙 · 점프 구간 공중 터치로 360° 트릭! ✦';
+    hint.textContent = `✦ ${track.flag} ${track.city} · 좌우 드래그 3D 카빙 · 점프 중 360° 트릭! ✦`;
     hint.hidden = false;
     setTimeout(() => { if (screen === 'play') hint.hidden = true; }, 3800);
   };
 
-  if (playIntro && stageCfg.intro?.length) {
+  const isFirstEver = (save.seasonalClears?.[sid] || 0) === 0;
+  if (playIntro && isFirstEver && stageCfg.intro?.length) {
     setScreen('story');
-    story.play(`${sCfg.label} · ${stageCfg.mountName}`, stageCfg.intro, begin);
+    story.play(`${sCfg.label} · ${track.flag} ${track.city}`, stageCfg.intro, begin);
   } else {
     begin();
   }
@@ -1186,26 +1189,43 @@ function handleStageClear(ev) {
 
   const ch = CHAPTERS[ev.chapterIndex];
   const sCfg = ev.kind === 'seasonal' ? (SEASON_CONFIGS[ev.seasonId] || SEASON_CONFIGS.christmas) : null;
+  const racedTrack = ev.kind === 'seasonal' ? getWorldTrack(ev.sleighTrackId || 'seoul') : null;
   const unlockNotes = [];
   const spGain = ev.kind === 'seasonal'
-    ? (sCfg?.specialStage?.rewardSp || 120) + (ev.sleighFinishRank === 1 ? 60 : 0) + (ev.sleighTricks || 0) * 15
+    ? (racedTrack?.rewardSp || sCfg?.specialStage?.rewardSp || 120) + (ev.sleighFinishRank === 1 ? 60 : 0) + (ev.sleighTricks || 0) * 15
     : ev.kind === 'boss_rush'
       ? 150
       : (ev.rivalTeamId ? 45 : 25) + (ev.finisherPerfects || 0) * 10;
   save.starPoints = (save.starPoints || 0) + spGain;
   unlockNotes.push(`⭐ 육성 스타 포인트 +${spGain} SP 획득! (보유 ${save.starPoints} SP)`);
 
-  if (ev.kind === 'seasonal' && sCfg) {
+  if (ev.kind === 'seasonal' && sCfg && racedTrack) {
     if (!save.seasonalClears) save.seasonalClears = { christmas: 0, newyear: 0 };
     if (!save.bestSleighTimes) save.bestSleighTimes = { christmas: null, newyear: null };
+    if (!save.worldTrackRecords) save.worldTrackRecords = {};
     const prevClears = save.seasonalClears[sCfg.id] || 0;
     save.seasonalClears[sCfg.id] = prevClears + 1;
+
+    const prevRec = save.worldTrackRecords[racedTrack.id];
+    const nextBestTime = ev.sleighRaceTime && (!prevRec?.bestTime || ev.sleighRaceTime < prevRec.bestTime)
+      ? ev.sleighRaceTime
+      : (prevRec?.bestTime || ev.sleighRaceTime || null);
+    const nextBestRank = (prevRec?.bestRank === 1 || ev.sleighFinishRank === 1) ? 1 : 2;
+    const isNewTrackBest = Boolean(ev.sleighRaceTime && (!prevRec?.bestTime || ev.sleighRaceTime < prevRec.bestTime));
+    save.worldTrackRecords[racedTrack.id] = {
+      bestTime: nextBestTime,
+      bestRank: nextBestRank,
+      clears: (prevRec?.clears || 0) + 1
+    };
+
     if (ev.sleighFinishRank === 1) {
-      unlockNotes.push(`🏆 3D 다운힐 레이스 1위 우승 보너스! (+60 SP · ${ev.sleighRaceTime}초)`);
+      unlockNotes.push(`🏆 ${racedTrack.flag} ${racedTrack.city} 1위 우승 보너스! (+60 SP · ${ev.sleighRaceTime}초)`);
+    }
+    if (isNewTrackBest) {
+      unlockNotes.push(`⏱️ ${racedTrack.flag} ${racedTrack.city} 최단 기록 갱신: ${ev.sleighRaceTime}초!!`);
     }
     if (ev.sleighRaceTime && (!save.bestSleighTimes[sCfg.id] || ev.sleighRaceTime < save.bestSleighTimes[sCfg.id])) {
       save.bestSleighTimes[sCfg.id] = ev.sleighRaceTime;
-      unlockNotes.push(`⏱️ 3D 다운힐 최단 기록 갱신: ${ev.sleighRaceTime}초!!`);
     }
     if (prevClears === 0 && sCfg.specialStage.rewardTicket) {
       grantScoutTickets(sCfg.specialStage.rewardTicket, `${sCfg.label} 특별 스테이지 최초 완주!`);
@@ -1216,6 +1236,13 @@ function handleStageClear(ev) {
       const g = GOODS_COLLECTION.find(x => x.id === sCfg.specialStage.rewardGoodsId);
       if (g) unlockNotes.push(`📸 시즌 한정 체키 획득: ${g.name}`);
     }
+    // World Grand Prix Trophy: 1st Place across all 6 Famous World Cities!
+    const allSixWon = WORLD_TRACK_IDS.every(id => save.worldTrackRecords[id]?.bestRank === 1);
+    if (allSixWon && !save.foundGoods.includes('world_sleigh_trophy')) {
+      recordDiscovery('goods', 'world_sleigh_trophy');
+      grantScoutTickets(2, '🌍 월드 투어 6대 도시 3D 썰매 그랑프리 완전 제패!!');
+      unlockNotes.push('🌍 6대 세계 도시 올 1위 달성!! 트로피 + 🎫2장 지급!!');
+    }
     if (ev.rivalTeamId && save.rivalTeams?.[ev.rivalTeamId]) {
       save.rivalTeams[ev.rivalTeamId].lossesAgainstUs++;
     }
@@ -1223,11 +1250,12 @@ function handleStageClear(ev) {
 
   if (ev.kind === 'seasonal') {
     const sid = engine.state.seasonId || 'christmas';
-    const sCfg = SEASON_CONFIGS[sid] || SEASON_CONFIGS.christmas;
-    $('result-primary-btn').textContent = `${sCfg.specialStage.mountName} 다시 출발!`;
-    $('result-secondary-btn').textContent = '🎄/🌅 시즌 특집 허브';
-    resultPrimaryAction = () => launchSeasonalStage(sid, false);
-    resultSecondaryAction = () => { goHome(); openSeasonHubModal(); };
+    const tid = engine.state.sleigh?.trackId || 'seoul';
+    const tr = getWorldTrack(tid);
+    $('result-primary-btn').textContent = `${tr.flag} ${tr.city} 다시 출발!`;
+    $('result-secondary-btn').textContent = '🌍 6대 세계 도시 트랙 선택';
+    resultPrimaryAction = () => launchSeasonalStage(sid, false, tid);
+    resultSecondaryAction = () => { goHome(); openWorldTrackModal(sid); };
   } else if (ev.kind === 'boss_rush') {
     save.bossRushClears = (save.bossRushClears || 0) + 1;
     save.bestBossRushScore = Math.max(save.bestBossRushScore || 0, ev.score);
@@ -1289,13 +1317,13 @@ function handleStageClear(ev) {
       $('result-rank-label').textContent = rank.label;
       if (save.settings.sound) audio?.cue('rank');
     }
-    $('result-eyebrow').textContent = ev.kind === 'seasonal'
-      ? (ev.sleighFinishRank === 1 ? `🏆 1ST PLACE · ${sCfg.label}` : `🥈 2ND PLACE · ${sCfg.label}`)
+    $('result-eyebrow').textContent = ev.kind === 'seasonal' && racedTrack
+      ? (ev.sleighFinishRank === 1 ? `🏆 1ST PLACE · ${racedTrack.flag} ${racedTrack.city}` : `🥈 2ND PLACE · ${racedTrack.flag} ${racedTrack.city}`)
       : ev.kind === 'boss_rush'
         ? '🔥 BOSS RUSH ALL CLEAR!!'
         : `CH.${ch.number} LIVE CLEAR!`;
-    $('result-title').textContent = ev.kind === 'seasonal'
-      ? `${sCfg.specialStage.mountName} 완주! (${ev.sleighRaceTime || 0}초)`
+    $('result-title').textContent = ev.kind === 'seasonal' && racedTrack
+      ? `${racedTrack.flag} ${racedTrack.name} 완주! (${ev.sleighRaceTime || 0}초)`
       : ev.kind === 'boss_rush'
         ? `3대 라이벌 제패! (${ev.bossRushTime || 0}초)`
         : ch.number === 30
@@ -1325,11 +1353,15 @@ function handleStageClear(ev) {
       unlockBox.hidden = true;
     }
 
-    if (ev.kind === 'seasonal' && sCfg) {
-      $('result-primary-btn').textContent = `${sCfg.specialStage.mountName} 한 번 더 질주!`;
-      $('result-secondary-btn').textContent = '🎄/🌅 다른 시즌 특집 보기';
-      resultPrimaryAction = () => launchSeasonalStage(sCfg.id, false);
-      resultSecondaryAction = () => { goHome(); openSeasonHubModal(); };
+    if (ev.kind === 'seasonal' && sCfg && racedTrack) {
+      const curIdx = WORLD_TRACK_IDS.indexOf(racedTrack.id);
+      const nextTrack = curIdx >= 0 && curIdx + 1 < WORLD_TRACKS.length ? WORLD_TRACKS[curIdx + 1] : null;
+      $('result-primary-btn').textContent = nextTrack
+        ? `▶ 다음 도시 출격: ${nextTrack.flag} ${nextTrack.city}!`
+        : `${racedTrack.flag} ${racedTrack.city} 신기록 재도전!`;
+      $('result-secondary-btn').textContent = '🌍 6대 세계 도시 트랙 선택';
+      resultPrimaryAction = () => launchSeasonalStage(sCfg.id, false, nextTrack ? nextTrack.id : racedTrack.id);
+      resultSecondaryAction = () => { goHome(); openWorldTrackModal(sCfg.id); };
     } else if (ev.kind === 'boss_rush') {
       $('result-primary-btn').textContent = '🔥 보스 러시 신기록 재도전!';
       $('result-secondary-btn').textContent = '💎 아이돌 육성 · 굿즈 장착';
@@ -1420,11 +1452,12 @@ function handleStageFail(ev) {
 
   if (ev.kind === 'seasonal') {
     const sid = engine.state.seasonId || 'christmas';
-    const sCfg = SEASON_CONFIGS[sid] || SEASON_CONFIGS.christmas;
-    $('result-primary-btn').textContent = `${sCfg.specialStage.mountName} 다시 출발!`;
-    $('result-secondary-btn').textContent = '🎄/🌅 시즌 특집 허브';
-    resultPrimaryAction = () => launchSeasonalStage(sid, false);
-    resultSecondaryAction = () => { goHome(); openSeasonHubModal(); };
+    const tid = engine.state.sleigh?.trackId || 'seoul';
+    const tr = getWorldTrack(tid);
+    $('result-primary-btn').textContent = `${tr.flag} ${tr.city} 다시 출발!`;
+    $('result-secondary-btn').textContent = '🌍 6대 세계 도시 트랙 선택';
+    resultPrimaryAction = () => launchSeasonalStage(sid, false, tid);
+    resultSecondaryAction = () => { goHome(); openWorldTrackModal(sid); };
   } else if (ev.kind === 'boss_rush') {
     $('result-primary-btn').textContent = '🔥 보스 러시 다시 도전!';
     $('result-secondary-btn').textContent = '💎 아이돌 육성 · 굿즈 장착';
@@ -2672,6 +2705,72 @@ function openArchiveModal() {
   openModal('ARCHIVE', '오늘의 운세 & 모아보기', html);
 }
 
+function openWorldTrackModal(mountSeason = null) {
+  const activeMount = mountSeason === 'christmas' || mountSeason === 'newyear'
+    ? mountSeason
+    : (selectedWorldMount || (activeSeasonId() === 'newyear' ? 'newyear' : 'christmas'));
+  selectedWorldMount = activeMount;
+  const sCfg = SEASON_CONFIGS[activeMount];
+  const recs = save.worldTrackRecords || {};
+  const wonCount = WORLD_TRACK_IDS.filter(id => recs[id]?.bestRank === 1).length;
+
+  const html = `
+    <div class="quest-card" style="border:1.5px solid rgba(77,225,214,0.5);">
+      <div class="quest-top">
+        <span>🌍 월드 투어 3D 썰매 그랑프리</span>
+        <span style="color:var(--chusi)">🏆 1위 제패 ${wonCount} / ${WORLD_TRACKS.length}</span>
+      </div>
+      <small style="color:var(--text-dim);font-size:11px;display:block;margin-top:3px;">
+        6대 세계 도시 트랙을 모두 1위로 제패하면 <b>🌍 월드 그랑프리 트로피(점수+25% · 피버+25%) + 🎫2장</b> 획득!
+      </small>
+    </div>
+
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+      <button class="tab-btn ${activeMount === 'christmas' ? 'active' : ''}" id="wt-mount-xmas" type="button" style="padding:9px 6px;">
+        🦌 루돌프 썰매 (크리스마스)
+      </button>
+      <button class="tab-btn ${activeMount === 'newyear' ? 'active' : ''}" id="wt-mount-ny" type="button" style="padding:9px 6px;">
+        🌅 해돋이 썰매 (신년)
+      </button>
+    </div>
+
+    ${WORLD_TRACKS.map(tr => {
+      const rec = recs[tr.id];
+      const stars = '★'.repeat(tr.stars) + '☆'.repeat(5 - tr.stars);
+      const medal = rec?.bestRank === 1 ? '🏆 1위 제패' : rec?.clears ? '🥈 완주' : '미도전';
+      const medalCol = rec?.bestRank === 1 ? '#ffd83b' : rec?.clears ? '#4de1d6' : '#64748b';
+      const rival = IDOLS[tr.rivalIdolId];
+      return `
+        <article class="season-card" style="border-color:${tr.accent}88;background:linear-gradient(135deg,${tr.palette.skyTop}dd,${tr.palette.skyMid}aa);">
+          <div class="house-dir-top">
+            <div style="min-width:0;">
+              <span class="chip-tag" style="background:${medalCol}">${medal}</span>
+              <span class="chip-tag" style="background:${tr.accent}">${stars}</span>
+              <span class="chip-tag" style="background:#e2e8f0">🏂 점프 ${tr.megaJumps.length}곳</span>
+              <strong style="display:block;font-size:14.5px;margin-top:4px;color:#fff;">${tr.flag} ${esc(tr.name)}</strong>
+              <small style="display:block;color:#e2d8ff;font-size:11px;margin-top:2px;">🏛️ ${esc(tr.landmark)} · ${tr.courseLength.toLocaleString('ko-KR')}m · ⭐+${tr.rewardSp} SP</small>
+              <small style="display:block;color:var(--text-dim);font-size:11px;margin-top:2px;">${esc(tr.desc)}</small>
+            </div>
+            <div style="display:flex;flex-direction:column;align-items:center;gap:4px;flex-shrink:0;">
+              ${rival ? `<img src="${rival.sprite}" alt="${esc(tr.rivalName)}" style="width:42px;height:42px;object-fit:contain;">` : ''}
+              <small style="font-size:10px;color:#ffe875;font-weight:800;">vs ${esc(tr.rivalName)}</small>
+              <button class="btn-mini" data-wt-play="${tr.id}" style="background:${tr.accent};">출발 🛷</button>
+            </div>
+          </div>
+          ${rec?.bestTime ? `<small style="color:#ffe875;font-weight:800;font-size:11px;">⏱️ 최고 완주 기록: ${rec.bestTime}초 (${rec.clears}회 완주)</small>` : ''}
+        </article>
+      `;
+    }).join('')}
+  `;
+
+  openModal('WORLD TOUR 3D RACING', `${sCfg.specialStage.mountName} · 6대 세계 도시`, html);
+  $('wt-mount-xmas')?.addEventListener('click', () => openWorldTrackModal('christmas'));
+  $('wt-mount-ny')?.addEventListener('click', () => openWorldTrackModal('newyear'));
+  $('modal-body').querySelectorAll('[data-wt-play]').forEach(btn => {
+    btn.addEventListener('click', () => launchSeasonalStage(activeMount, true, btn.dataset.wtPlay));
+  });
+}
+
 function openSeasonHubModal() {
   const curSetting = save.settings?.seasonTheme || 'auto';
   const curActive = activeSeasonId();
@@ -2735,8 +2834,8 @@ function openSeasonHubModal() {
   `;
 
   openModal('SEASONAL SPECIAL', '🎄 크리스마스 & 🌅 신년 특집', html);
-  $('hub-play-xmas')?.addEventListener('click', () => launchSeasonalStage('christmas', true));
-  $('hub-play-ny')?.addEventListener('click', () => launchSeasonalStage('newyear', true));
+  $('hub-play-xmas')?.addEventListener('click', () => openWorldTrackModal('christmas'));
+  $('hub-play-ny')?.addEventListener('click', () => openWorldTrackModal('newyear'));
   $('hub-season-select')?.addEventListener('change', e => {
     save.settings.seasonTheme = e.target.value;
     persist();
@@ -2878,7 +2977,7 @@ window.addEventListener('keyup', e => {
 
 // UI Button Events
 $('home-season-btn')?.addEventListener('click', openSeasonHubModal);
-$('season-play-btn')?.addEventListener('click', () => launchSeasonalStage(null, true));
+$('season-play-btn')?.addEventListener('click', () => openWorldTrackModal());
 $('story-play-btn').addEventListener('click', () => launchStoryChapter(nextStoryChapterIndex(), true));
 $('tour-play-btn').addEventListener('click', () => launchTour(Boolean(save.tourResume)));
 $('rush-play-btn').addEventListener('click', launchBossRush);
@@ -2923,7 +3022,7 @@ $('cheki-tap-btn').addEventListener('click', triggerChekiTap);
 $('pause-resume-btn').addEventListener('click', resumeGame);
 $('pause-restart-btn').addEventListener('click', () => {
   if (engine.state.kind === 'story') launchStoryChapter(engine.state.chapterIndex, false);
-  else if (engine.state.kind === 'seasonal') launchSeasonalStage(engine.state.seasonId, false);
+  else if (engine.state.kind === 'seasonal') launchSeasonalStage(engine.state.seasonId, false, engine.state.sleigh?.trackId || 'seoul');
   else if (engine.state.kind === 'boss_rush') launchBossRush();
   else launchTour(false);
 });

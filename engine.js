@@ -616,20 +616,20 @@ export class LiveRushEngine {
       s.nekaZoneText = s.seasonId === 'christmas' ? '🎄 성야 특설 객석 탐색 중…' : '🌅 해돋이 객석 탐색 중…';
     }
     this.applyRegimeAndSynergies(s, options);
-    // Initialize True 3D Downhill Sleigh Racing State!
-    s.sleigh = createSleighRaceState(s.seasonId, this.rand);
+    // Initialize True 3D Downhill Sleigh Racing State for the chosen World City Track!
+    const trackId = options.trackId || stageConfig.trackId || 'seoul';
+    s.sleigh = createSleighRaceState(s.seasonId, this.rand, trackId);
+    const tr = s.sleigh.track;
     s.regimeBonus.feverGainMult *= (stageConfig.mountFeverGainMult || 1.2);
     s.regimeBonus.scoreMult *= (stageConfig.mountScoreMult || 1.2);
     s.shield = Math.min(3, s.shield + 1);
     s.kingbladeLv = Math.max(s.kingbladeLv, 2);
     this.state = s;
-    const cutTitle = s.seasonId === 'christmas' ? '🦌 루돌프 3D 눈썰매 다운힐!' : '🌅 황금 구름 3D 다운힐 레이스!';
-    const cutSub = s.seasonId === 'christmas'
-      ? '좌우 카빙 · 슬라롬 가속 · 점프 구간 360° 트릭으로 1위 골인!'
-      : '복주머니 링 · 해돋이 점프 구간 · 세레나를 추월해 1위 골인!';
-    this.triggerCutIn('chusi', cutTitle, cutSub, stageConfig.theme.accent, 1.7);
-    this.showBanner(stageConfig.title, '2,400m 3D 다운힐 레이스 · 점프대에서 스카이 링을 노려라!', stageConfig.theme.accent, 2.8);
-    this.emit({ type: 'start', kind: 'seasonal', seasonId: s.seasonId, mountType: s.mountType, stage: stageConfig });
+    const cutTitle = `${tr.flag} ${tr.city} 3D 다운힐!!`;
+    const cutSub = `${tr.landmark} · ${tr.megaJumps.length}대 빅에어 점프 · vs ${tr.rivalName}!`;
+    this.triggerCutIn('chusi', cutTitle, cutSub, tr.accent || stageConfig.theme.accent, 1.75);
+    this.showBanner(`${tr.flag} ${tr.name}`, `${tr.courseLength.toLocaleString('ko-KR')}m 3D 레이스 · 점프대에서 360° 트릭!`, tr.accent || stageConfig.theme.accent, 2.8);
+    this.emit({ type: 'start', kind: 'seasonal', seasonId: s.seasonId, mountType: s.mountType, trackId: tr.id, stage: stageConfig });
   }
 
   startBossFinisher() {
@@ -940,6 +940,7 @@ export class LiveRushEngine {
           bossRushTime: s.kind === 'boss_rush' ? Number(s.bossRushTotalTime.toFixed(1)) : null,
           sleighRaceTime: s.sleigh ? Number(s.sleigh.raceTime.toFixed(1)) : null,
           sleighFinishRank: s.sleigh?.finishRank || null,
+          sleighTrackId: s.sleigh?.trackId || 'seoul',
           sleighJumps: s.sleigh?.jumpCount || 0,
           sleighTricks: s.sleigh?.trickCount || 0,
           sleighGates: s.sleigh?.gatesHit || 0
